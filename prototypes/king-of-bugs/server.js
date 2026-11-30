@@ -7,7 +7,7 @@
 // Phones go up as POST /up and down as Server-Sent Events: fine on a LAN hotspot, no WebSocket lib.
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const PORT = Number(process.env.PORT) || 3000;
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/phone.html': 'phone.html', '/bugs.js': 'bugs.js', '/config.js': 'config.js' };
+const FILES = { '/': 'index.html', '/index.html': 'index.html', '/phone.html': 'phone.html', '/bugs.js': 'bugs.js', '/qr.js': 'qr.js', '/config.js': 'config.js' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 let host = null; const phones = new Map();
 

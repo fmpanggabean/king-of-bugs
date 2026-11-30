@@ -291,7 +291,7 @@ function footer() {
 let qrFor = '', qrM = null;
 function drawQR(x, y, w) { // the join link as a QR code to scan from the projector, with the typed link beside it
   const side = 180;
-  if (net.on && qrFor !== net.url) { qrFor = net.url; qrM = QR.encode(net.url); }
+  if (net.on && qrFor !== net.url) { qrFor = net.url; qrM = typeof QR === 'undefined' ? null : QR.encode(net.url); } // no QR when qr.js did not load: the typed link stays
   if (net.on && qrM) QR.draw(ctx, qrM, x, y, side); else box(x, y, side, side, '#0d1428', '#22d3ee');
   const tx = x + side + 16, tw = w - side - 16;
   box(tx, y, tw, side, '#0d1428', '#22d3ee');
