@@ -5,6 +5,7 @@ PRD_King_of_Bugs.txt (v0.1, GAT BINUS workshop, 10 Dec 2026; 4 sessions x 20 min
 Answer to "Build this?": "build the fast prototype"
 After play: "in the test run, when the bug reach the finish line doesnt mean finish designing the level. maybe they are just testing it"
 After play: "untuk with phones, generate qr code di host untuk mereka buka url dan join"
+After play: "qr not shown"
 Quick-question answers: none (all provisional).
 
 **Pitch:** Teams of students build trap-filled levels on their phones, then raid each other's levels as a bug stealing the "Release Build", all projected on one laptop screen.
