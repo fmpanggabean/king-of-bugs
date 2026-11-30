@@ -1,0 +1,518 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: Do 10 to 40 students stay hooked through build, raid and results in 20 minutes? -->
+<!-- Date: 2026-11-30 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King of Bugs</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-variant-numeric: tabular-nums; }
+  canvas { display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script src="config.js"></script>
+<script src="bugs.js"></script>
+<script>
+'use strict';
+// The host screen (the laptop on the projector). It owns all session state; phones are controllers.
+// With no server (opened as a file) it runs alone: bots fill the seats and the keyboard plays.
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const STEP = 1 / 60;
+const W = 1280, H = 720;
+const PIXEL = false;
+const FONT = "'Segoe UI', system-ui, sans-serif";
+const MONO = Bugs.MONO;
+const TITLE = 'King of Bugs';
+const CONTROLS = ['Enter: start / next step', 'Space (or click): jump when it is your turn', 'S: skip   R twice: reset session', 'P: pause   M: mute'];
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
+const CHEAP = params.get('render') === 'cheap';
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = [];
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+function fit() {
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
+  const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
+}
+addEventListener('resize', fit); fit();
+function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
+function text(s, x, y, size, c, align = 'center', font = FONT, weight = '') {
+  ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${font}`; ctx.textAlign = align;
+  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+function box(x, y, w, h, fill, stroke) {
+  ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); }
+}
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code);
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+const clicks = [];
+canvas.addEventListener('pointerdown', e => {
+  startAudio();
+  const r = canvas.getBoundingClientRect();
+  clicks.push({ x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H });
+});
+addEventListener('blur', () => down.clear());
+
+// ---- Audio: started on first input, mute on M --------------------------------------------
+let audio = null, muted = false;
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)();
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted));
+function tone(freq, dur, type = 'square', vol = 0.3) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  jump: () => tone(520, 0.08, 'square', 0.15), die: () => { tone(160, 0.25, 'sawtooth', 0.25); },
+  clear: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.25), i * 90)),
+  join: () => tone(880, 0.07, 'triangle', 0.2), hint: () => tone(1200, 0.05, 'sine', 0.1), freeze: () => tone(300, 0.2, 'triangle', 0.2),
+  phase: () => { tone(440, 0.12, 'triangle', 0.25); setTimeout(() => tone(660, 0.18, 'triangle', 0.25), 120); },
+};
+
+// ---- Session: the roster survives a reset of the run; Reset Session clears it too ----------
+const TEAM_STYLE = [['Null Ninjas', '#22d3ee'], ['Race Condition', '#fbbf24'], ['Stack Overflow', '#e879f9'], ['Heisenbug', '#a3e635'], ['Off By One', '#fb7185']];
+const DEMO = [{ k: 'pit', c: 3, r: 6 }, { k: 'spike', c: 5, r: 6 }, { k: 'firewall', c: 7, r: 6 }, { k: 'turret', c: 10, r: 5 }];
+let roster = []; // {id, name, cid, human, bot, team, connected}
+let net = { on: false, url: '', ips: [], port: 0 };
+let scene, state;
+let outbox = [];
+let resetArm = 0; // seconds left to confirm Reset with a second R
+
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  state = {
+    t: 0, score: 0, gained: '', phase: 'lobby', phaseT: 0, teams: [], raids: [], ri: -1, raid: null, solo: false,
+    demo: { b: Bugs.newBug(), t: 0, m: { rand: rng } }, queue: [], pushT: 0, dirty: true, cheers: 0, pops: [], tapQ: false, board: null,
+  };
+  roster.forEach(p => { p.team = -1; });
+  roster = roster.filter(p => !p.bot);
+}
+const stateMsg = () => { state.dirty = true; };
+
+// ---- Network: phones talk to the small server, which relays to this page ------------------
+function netInit() {
+  if (location.protocol !== 'http:') return; // opened as a file: stand-alone
+  fetch('/info').then(r => r.json()).then(info => {
+    net = { on: true, ips: info.ips, port: info.port, url: 'http://' + (info.ips[0] || location.hostname) + ':' + info.port + '/phone.html' };
+    const es = new EventSource('/host-events');
+    es.onmessage = e => onPhone(JSON.parse(e.data));
+  }).catch(() => {});
+}
+function tell(p, msg) { if (net.on && p.cid && p.connected) outbox.push({ to: p.cid, msg }); }
+function flush() {
+  if (!outbox.length) return;
+  const b = JSON.stringify(outbox); outbox = [];
+  fetch('/down', { method: 'POST', body: b }).catch(() => {});
+}
+const cleanName = s => String(s || '').replace(/[^\w .\-]/g, '').trim().slice(0, 14);
+function onPhone(m) {
+  let p = roster.find(q => q.cid === m.cid);
+  if (m.type === 'left') { if (p) { p.connected = false; stateMsg(); } return; }
+  if (m.type === 'join') {
+    const name = cleanName(m.name); if (!name) return;
+    p = roster.find(q => q.human && q.name.toLowerCase() === name.toLowerCase());
+    if (p) { p.cid = m.cid; p.connected = true; } // rejoin with the same name
+    else {
+      p = { id: roster.length + 1, name, cid: m.cid, human: true, bot: false, team: -1, connected: true };
+      roster.push(p); sfx.join();
+      if (state.phase !== 'lobby' && state.teams.length) { // a late join goes to the smallest team
+        p.team = state.teams.reduce((a, t) => (t.members.length < a.members.length ? t : a)).id; state.teams[p.team].members.push(p);
+      }
+    }
+    stateMsg(); return;
+  }
+  if (!p) { outbox.push({ to: m.cid, msg: { type: 'reset' } }); return; } // an old session's phone
+  const team = state.teams[p.team];
+  if (m.type === 'edit' && state.phase === 'build' && team && !team.locked) { team.level = Bugs.clean(m.level, tune.budget); team.rev++; stateMsg(); }
+  else if (m.type === 'cleared' && state.phase === 'build' && team && !team.locked) { team.level = Bugs.clean(m.level, tune.budget); team.rev++; team.locked = true; team.how = 'cleared by a teammate'; sfx.phase(); stateMsg(); }
+  else if (m.type === 'tap' && state.raid && state.raid.stage === 'run' && state.raid.rep === p) state.tapQ = true;
+  else if (m.type === 'hint' && state.raid && state.raid.stage === 'run' && state.raid.rep !== p) { state.cheers++; state.pops.push({ x: 0.5 + rng() * 11, t: 0, txt: p.name }); sfx.hint(); }
+}
+function snapFor(p) {
+  const S = state, team = S.teams[p.team], r = S.raid;
+  const msg = { type: 'snap', phase: S.phase, name: p.name, left: Math.ceil(S.phase === 'build' ? tune.build_time - S.phaseT : 0), budget: tune.budget };
+  if (team) msg.team = { id: team.id, name: team.name, color: team.color, level: team.level, rev: team.rev, locked: team.locked, members: team.members.map(m => m.name) };
+  if (r && S.phase === 'raid') msg.raid = { stage: r.stage, rep: r.rep === p, raider: S.teams[r.raider].name, owner: S.teams[r.owner].name, left: Math.ceil(tune.raid_time - r.t), deaths: r.b.deaths, mine: r.raider === p.team, n: S.ri + 1, of: S.raids.length };
+  if (S.phase === 'board' && S.board) msg.board = { rank: S.board.findIndex(x => x.id === p.team) + 1, rows: S.board.slice(0, 5).map(x => [x.name, x.total]), mine: (S.board.find(x => x.id === p.team) || {}).total };
+  return msg;
+}
+function pushAll() { roster.forEach(p => { if (p.human && p.connected && p.cid) tell(p, snapFor(p)); }); }
+
+// ---- Phases ------------------------------------------------------------------------------
+function setPhase(ph) { state.phase = ph; state.phaseT = 0; sfx.phase(); stateMsg(); }
+function startSession() {
+  const S = state;
+  const humans = roster.filter(p => p.human && p.connected);
+  S.solo = humans.length === 0;
+  if (S.solo) roster.push({ id: roster.length + 1, name: 'You (laptop)', cid: null, human: true, bot: false, team: -1, connected: true, laptop: true });
+  const nTeams = roster.length >= tune.teams_big_at ? 5 : tune.teams_small;
+  let n = 0; while (roster.length < Math.max(tune.bot_seats, nTeams * 2)) roster.push({ id: roster.length + 1, name: 'Bot ' + (++n), cid: null, human: false, bot: true, team: -1, connected: true });
+  const order = roster.filter(p => p.human).sort(() => rng() - 0.5).concat(roster.filter(p => p.bot)); // humans spread first, bots fill
+  S.teams = [...Array(nTeams)].map((_, i) => ({ id: i, name: TEAM_STYLE[i][0], color: TEAM_STYLE[i][1], members: [], level: [], rev: 0, locked: false, how: '', readyAt: 0, tries: 0, raidsRun: 0, sc: { raid: 0, build: 0, fair: 0 }, fails: 0, cleared: 0 }));
+  if (S.solo) { const you = order.findIndex(p => p.laptop); order.unshift(...order.splice(you, 1)); }
+  order.forEach((p, i) => { p.team = i % nTeams; S.teams[p.team].members.push(p); });
+  S.teams.forEach(t => { // a team with no human on a phone builds itself
+    t.auto = !t.members.some(p => p.human && p.cid);
+    t.readyAt = tune.bot_build_min + rng() * (tune.bot_build_max - tune.bot_build_min);
+  });
+  setPhase('build');
+}
+function botLevel() { // random traps spaced out; the solver decides whether it is playable
+  const lv = [], cols = [2, 3, 4, 5, 6, 7, 8, 9, 10].sort(() => rng() - 0.5); let spent = 0;
+  const kinds = ['pit', 'spike', 'firewall', 'breakpoint', 'gc', 'turret', 'pit', 'spike', 'turret'];
+  for (const c of cols) {
+    if (spent >= tune.budget - 1) break;
+    const k = kinds[Math.floor(rng() * kinds.length)];
+    const r = k === 'turret' ? 4 + Math.floor(rng() * 3) : 6;
+    if (lv.some(it => Math.abs(it.c - c) < (k === 'gc' || it.k === 'gc' ? 4 : 2) && Bugs.isGround(it.k) && Bugs.isGround(k))) continue;
+    if (spent + Bugs.KINDS[k].cost > tune.budget) continue;
+    spent += Bugs.KINDS[k].cost; lv.push({ k, c, r });
+  }
+  return Bugs.clean(lv, tune.budget);
+}
+function trySolve(level) { return Bugs.solve(level, tune.raid_time * 0.9).ok; }
+function lockTeam(t, why) { t.locked = true; t.how = why; stateMsg(); }
+function endBuild() { // every unlocked team is checked by the solver; an impossible level is trimmed
+  state.teams.forEach(t => {
+    if (t.locked) return;
+    t.level = Bugs.clean(t.level, tune.budget);
+    let how = 'auto-checked by a bot';
+    while (!trySolve(t.level) && t.level.length) { t.level.sort((a, b) => Bugs.KINDS[a.k].cost - Bugs.KINDS[b.k].cost); t.level.pop(); how = 'trimmed: it was impossible'; }
+    t.rev++; lockTeam(t, how);
+  });
+  const n = state.teams.length, per = Math.min(tune.raids_per_level, n - 1);
+  state.raids = [];
+  for (let j = 1; j <= per; j++) for (let i = 0; i < n; i++) state.raids.push({ owner: i, raider: (i + j) % n, res: null });
+  state.ri = -1; nextRaid();
+}
+function nextRaid() {
+  const S = state; S.ri++;
+  if (S.ri >= S.raids.length) return endRaids();
+  const r = S.raids[S.ri], rt = S.teams[r.raider];
+  const humans = rt.members.filter(p => p.human && (p.laptop || p.connected));
+  const pool = humans.length ? humans : rt.members; // a team of phones sends a student; else a bot plays
+  const rep = pool[rt.raidsRun++ % pool.length];
+  S.raid = { ...r, idx: S.ri, stage: 'intro', t: 0, stageT: 0, b: Bugs.newBug(), m: { rand: rng }, rep, level: S.teams[r.owner].level, res: null };
+  S.cheers = 0; S.pops = []; S.tapQ = false; setPhase('raid');
+}
+function finishRaid(cleared) {
+  const S = state, r = S.raid, owner = S.teams[r.owner], raider = S.teams[r.raider];
+  r.stage = 'result'; r.stageT = 0; r.cleared = cleared;
+  S.raids[S.ri].res = cleared ? 'cleared' : 'failed';
+  if (cleared === 'skip') { S.raids[S.ri].res = 'skipped'; r.gain = 0; }
+  else if (cleared) {
+    r.gain = Math.round(tune.clear_bonus + (tune.raid_time - r.t) * tune.time_bonus); raider.sc.raid += r.gain;
+    if (!owner.cleared++) owner.sc.fair += tune.fair_bonus; sfx.clear();
+  } else { owner.sc.build += tune.builder_bonus; owner.fails++; r.gain = 0; sfx.die(); }
+  stateMsg();
+}
+function endRaids() {
+  const rows = state.teams.map(t => ({ id: t.id, name: t.name, color: t.color, raid: t.sc.raid, build: t.sc.build, fair: t.sc.fair, total: t.sc.raid + t.sc.build + t.sc.fair }));
+  state.board = rows.sort((a, b) => b.total - a.total); state.raid = null; setPhase('board'); sfx.clear();
+}
+function next() { // Next: lobby to build, build to raids, then the next raid; the board needs Reset
+  const S = state;
+  if (S.phase === 'lobby') startSession();
+  else if (S.phase === 'build') endBuild();
+  else if (S.phase === 'raid') { if (S.raid.stage === 'result') nextRaid(); else if (S.raid.stage === 'intro') S.raid.stage = 'run'; else finishRaid(false); }
+}
+function skip() { // Skip: drop the current thing and move on
+  const S = state;
+  if (S.phase === 'build') endBuild();
+  else if (S.phase === 'raid') { if (S.raid.stage === 'result') nextRaid(); else { finishRaid('skip'); nextRaid(); } }
+}
+function hostReset() {
+  outbox = []; roster.forEach(p => tell(p, { type: 'reset' })); flush();
+  roster = []; const d = state; reset(); sfx.phase(); void d;
+}
+
+// ---- Drawing helpers ----------------------------------------------------------------------
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const PHASE_NAME = { lobby: 'LOBBY', build: 'BUILD', raid: 'RAID', board: 'LEADERBOARD' };
+function header(right) {
+  box(0, 0, W, 64, '#0d1428');
+  text('KING OF BUGS', 28, 32, 30, '#22d3ee', 'left', MONO, 'bold');
+  text('// ' + PHASE_NAME[state.phase], 300, 32, 24, '#94a3b8', 'left', MONO);
+  if (right) text(right, W - 28, 32, 34, '#fbbf24', 'right', MONO, 'bold');
+}
+const BTN = [{ id: 'next', label: 'NEXT  [Enter]', x: 28, w: 230 }, { id: 'skip', label: 'SKIP  [S]', x: 274, w: 190 }, { id: 'reset', label: 'RESET SESSION  [R R]', x: 480, w: 300 }];
+function footer() {
+  box(0, 664, W, 56, '#0d1428');
+  BTN.forEach(b => {
+    const armed = b.id === 'reset' && resetArm > 0;
+    box(b.x, 674, b.w, 38, armed ? '#7f1d1d' : '#16203a', armed ? '#f43f5e' : '#334155');
+    text(armed ? 'PRESS AGAIN TO RESET' : b.label, b.x + b.w / 2, 693, 17, '#e2e8f0', 'center', MONO);
+  });
+  const left = state.phase === 'lobby' ? (net.on ? 'phones: ' + roster.filter(p => p.connected).length : 'stand-alone: bots fill the seats') : '';
+  text(left, W - 28, 693, 18, '#64748b', 'right', MONO);
+}
+function drawQR(x, y, w) { // shortcut: no QR encoder yet, the join link is drawn big instead; add a QR library to scan from the projector
+  box(x, y, w, 90, '#0d1428', '#22d3ee');
+  text(net.on ? 'Join on your phone (same hotspot):' : 'Offline demo: no phones, no server', x + w / 2, y + 22, 18, '#94a3b8', 'center', MONO);
+  text(net.on ? net.url.replace('http://', '') : 'node server.js to let phones join', x + w / 2, y + 58, net.on ? 34 : 22, '#fbbf24', 'center', MONO, 'bold');
+  if (net.on && net.ips.length > 1) text('not loading? try ' + net.ips.slice(1).join(' or '), x + w / 2, y + 108, 16, '#94a3b8', 'center', MONO); // the laptop may have several adapters
+}
+function popLine(x, y, msg, a) { ctx.globalAlpha = a; text(msg, x, y, 20, '#fb7185', 'left', MONO); ctx.globalAlpha = 1; }
+
+// ---- Scenes ---------------------------------------------------------------------------
+const scenes = {
+  figures: {
+    update(dt) { state.t += dt; },
+    draw() {
+      clear('#0a0f1f'); text('Figures', W / 2, 40, 30, '#e2e8f0', 'center', MONO);
+      const list = [['bug', 'Bug'], ['goal', 'Release Build'], ['turret', 'Debugger Turret'], ['bullet', 'Bullet'], ['firewall', 'Firewall'], ['breakpoint', 'Breakpoint'], ['gc', 'Garbage Collector'], ['pit', 'Null Pit'], ['spike', 'Unit Test Spike']];
+      list.forEach(([k, n], i) => {
+        const cx = 140 + (i % 5) * 250, base = (i < 5 ? 250 : 520);
+        box(cx - 100, base - 150, 200, 210, '#0d1428', '#16203a');
+        Bugs.figure(ctx, k, cx, base, 110, state.t);
+        text(n, cx, base + 38, 20, '#e2e8f0', 'center', MONO);
+      });
+    },
+  },
+  title: {
+    update() {
+      const d = state.demo; d.t += STEP; Bugs.step(DEMO, d.b, d.t, STEP, Bugs.botTick(DEMO, d.b, d.t, d.m, 0));
+      if (d.b.cleared) state.demo = { b: Bugs.newBug(), t: 0, m: { rand: rng } };
+      if (pressed('Enter') || pressed('Space') || clicks.length) { clicks.length = 0; reset(); scene = 'play'; }
+    },
+    draw() {
+      clear('#0a0f1f');
+      const d = state.demo; Bugs.drawLevel(ctx, DEMO, d.b, d.t, 400, 200, 40, {});
+      text(TITLE, W / 2, 110, 84, '#22d3ee', 'center', MONO, 'bold');
+      text('steal the Release Build. break everyone else\'s level.', W / 2, 175, 24, '#94a3b8', 'center', MONO);
+      CONTROLS.forEach((c, i) => text(c, W / 2, 545 + i * 28, 21, '#cbd5e1', 'center', MONO));
+      text('Enter to start', W / 2, 690, 28, '#fbbf24', 'center', MONO, 'bold');
+    },
+  },
+  play: {
+    update(dt) {
+      if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
+      const S = state; S.t += dt; S.phaseT += dt; resetArm = Math.max(0, resetArm - dt);
+      // host controls: keys, then clicks on the three buttons
+      let act = null;
+      if (pressed('Enter')) act = 'next'; else if (pressed('KeyS')) act = 'skip'; else if (pressed('KeyR')) act = 'reset';
+      for (const c of clicks) {
+        if (c.y > 674 && c.y < 712) { const b = BTN.find(b => c.x > b.x && c.x < b.x + b.w); if (b) act = b.id; }
+        else if (S.raid && S.raid.rep.laptop) S.tapQ = true; // a click on the stage jumps in stand-alone play
+      }
+      clicks.length = 0;
+      if (act === 'next') next(); else if (act === 'skip') skip();
+      else if (act === 'reset') { if (resetArm > 0) { hostReset(); return; } resetArm = 2; }
+      phaseUpdate(dt);
+      S.pushT += dt; if (S.dirty || S.pushT >= 1) { S.dirty = false; S.pushT = 0; pushAll(); }
+      flush();
+    },
+    draw() { phaseDraw(); },
+  },
+  pause: {
+    update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
+    draw() { scenes.play.draw(); box(0, 0, W, H, 'rgba(0,0,0,0.6)'); text('Paused', W / 2, H / 2, 64, '#fff', 'center', MONO); text('P to resume', W / 2, H / 2 + 60, 24, '#94a3b8', 'center', MONO); },
+  },
+  over: { update() { }, draw() { scenes.play.draw(); } },
+  results: { update() { }, draw() { scenes.play.draw(); } },
+};
+
+function phaseUpdate(dt) {
+  const S = state;
+  // the demo bug runs the sample level in the lobby and on the title
+  if (S.phase === 'lobby') {
+    const d = S.demo; d.t += dt; const tap = Bugs.botTick(DEMO, d.b, d.t, d.m, 0); Bugs.step(DEMO, d.b, d.t, dt, tap);
+    if (d.b.cleared) S.demo = { b: Bugs.newBug(), t: 0, m: { rand: rng } };
+  } else if (S.phase === 'build') {
+    S.teams.forEach(t => {
+      if (t.locked) return;
+      if (t.auto) { // a bot team: find a playable level, one try per frame, then lock when its time comes
+        if (!t.level.length && t.tries < 12) { t.tries++; const lv = botLevel(); if (trySolve(lv)) t.level = lv; }
+        if (S.phaseT >= t.readyAt && (t.level.length || t.tries >= 12)) { if (t.tries >= 12 && !t.level.length) t.level = []; t.rev++; lockTeam(t, t.level.length ? 'bot built, bot solved' : 'bot built nothing'); sfx.phase(); }
+      }
+    });
+    if (S.phaseT >= tune.build_time || (S.teams.length && S.teams.every(t => t.locked) && S.phaseT > 2)) endBuild();
+  } else if (S.phase === 'raid') raidUpdate(dt);
+}
+function raidUpdate(dt) {
+  const S = state, r = S.raid;
+  r.stageT += dt;
+  if (r.stage === 'intro') { if (r.stageT >= tune.raid_gap) { r.stage = 'run'; r.stageT = 0; stateMsg(); } return; }
+  if (r.stage === 'result') { if (r.stageT >= tune.raid_gap) nextRaid(); return; }
+  r.t += dt;
+  // who taps: a phone student, the laptop keyboard (solo mode), or a bot with a little wobble
+  let tap = false;
+  if (r.rep.bot || (!r.rep.cid && !r.rep.laptop)) tap = Bugs.botTick(r.level, r.b, r.t, r.m, tune.bot_noise);
+  else if (r.rep.laptop) { tap = pressed('Space') || S.tapQ; S.tapQ = false; } // the keyboard, or a click on the stage
+  else { tap = S.tapQ; S.tapQ = false; }
+  const ev = Bugs.step(r.level, r.b, r.t, dt, tap);
+  if (ev) for (const e of ev) {
+    if (e.t === 'jump') sfx.jump();
+    if (e.t === 'freeze') sfx.freeze();
+    if (e.t === 'die') { sfx.die(); S.pops.push({ x: e.x, t: 0, txt: e.why, die: true }); events.push('die'); stateMsg(); }
+    if (e.t === 'clear') { finishRaid(true); return; }
+  }
+  S.pops.forEach(p => { p.t += dt; }); S.pops = S.pops.filter(p => p.t < 2.4);
+  if (r.t >= tune.raid_time) finishRaid(false);
+}
+
+function phaseDraw() {
+  const S = state; clear('#070b17');
+  if (S.phase === 'lobby') drawLobby();
+  else if (S.phase === 'build') drawBuild();
+  else if (S.phase === 'raid') drawRaid();
+  else drawBoard();
+  footer();
+}
+function drawLobby() {
+  const S = state; header('');
+  const d = S.demo; text('demo level', 640 + 312, 100, 20, '#64748b', 'center', MONO);
+  Bugs.drawLevel(ctx, DEMO, d.b, d.t, 640, 120, 52, {});
+  drawQR(30, 90, 580);
+  text('PLAYERS  ' + roster.length, 36, 230, 26, '#e2e8f0', 'left', MONO, 'bold');
+  roster.slice(0, 40).forEach((p, i) => {
+    const x = 36 + (i % 4) * 146, y = 262 + Math.floor(i / 4) * 34;
+    box(x, y, 136, 28, '#0d1428', p.connected ? '#22d3ee' : '#334155'); text(p.name, x + 68, y + 14, 15, '#e2e8f0', 'center', MONO);
+  });
+  if (!roster.length) text(net.on ? 'waiting for phones...' : 'press Enter to play alone with bots', 320, 330, 22, '#64748b', 'center', MONO);
+  text('Host: press Enter to split teams and start BUILD', 640 + 312, 590, 20, '#fbbf24', 'center', MONO);
+  text('Build a level with 12 trap points. Others raid it.', 640 + 312, 625, 18, '#94a3b8', 'center', MONO);
+}
+function drawBuild() {
+  const S = state; header(mmss(tune.build_time - S.phaseT));
+  const n = S.teams.length, cw = 232, gap = 12, x0 = (W - n * cw - (n - 1) * gap) / 2;
+  S.teams.forEach((t, i) => {
+    const x = x0 + i * (cw + gap), y = 90;
+    box(x, y, cw, 540, '#0d1428', t.color);
+    text(t.name, x + cw / 2, y + 28, 22, t.color, 'center', MONO, 'bold');
+    text(t.members.length + ' players' + (t.auto ? ' (bot-built)' : ''), x + cw / 2, y + 56, 15, '#94a3b8', 'center', MONO);
+    const lv = t.locked || !t.auto ? t.level : [];
+    Bugs.drawLevel(ctx, lv, null, S.t, x + 8, y + 76, 18, { mini: true });
+    const spent = Bugs.cost(lv);
+    text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 18, '#e2e8f0', 'center', MONO);
+    box(x + 12, y + 76 + 8 * 18 + 42, cw - 24, 10, '#16203a'); box(x + 12, y + 76 + 8 * 18 + 42, (cw - 24) * Math.min(1, spent / tune.budget), 10, t.color);
+    text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 22, t.locked ? '#a3e635' : '#fbbf24', 'center', MONO, 'bold');
+    text(t.locked ? t.how : 'must clear its own level to lock', x + cw / 2, y + 76 + 8 * 18 + 104, 13, '#64748b', 'center', MONO);
+    t.members.slice(0, 7).forEach((m, k) => text(m.name, x + cw / 2, y + 76 + 8 * 18 + 132 + k * 22, 15, m.bot ? '#64748b' : '#cbd5e1', 'center', MONO));
+  });
+}
+function drawRaid() {
+  const S = state, r = S.raid, ts = 64, x0 = 28, y0 = 96, rt = S.teams[r.raider], ot = S.teams[r.owner];
+  header(r.stage === 'run' ? mmss(tune.raid_time - r.t) : '');
+  Bugs.drawLevel(ctx, r.level, r.b, r.t, x0, y0, ts, {});
+  ctx.strokeStyle = ot.color; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, 12 * ts, 8 * ts);
+  // stack trace pops over the level
+  S.pops.filter(p => p.die).slice(-3).forEach((p, i) => popLine(x0 + 14, y0 + 8 * ts - 20 - i * 24, 'at Level.run: ' + p.txt, 1 - p.t / 2.4));
+  S.pops.filter(p => !p.die).forEach(p => { ctx.globalAlpha = 1 - p.t / 2.4; text('go ' + p.txt + '!', x0 + p.x * ts, y0 + 60 - p.t * 30, 18, '#fbbf24', 'center', MONO); ctx.globalAlpha = 1; });
+  const px = 820;
+  box(px, 96, 432, 512, '#0d1428', '#16203a');
+  text('RAIDER', px + 20, 124, 14, '#64748b', 'left', MONO); text(rt.name, px + 20, 154, 30, rt.color, 'left', MONO, 'bold');
+  text('plays: ' + r.rep.name, px + 20, 188, 18, '#cbd5e1', 'left', MONO);
+  text('LEVEL BY', px + 20, 232, 14, '#64748b', 'left', MONO); text(ot.name, px + 20, 262, 30, ot.color, 'left', MONO, 'bold');
+  text('deaths  ' + r.b.deaths, px + 20, 316, 24, '#fb7185', 'left', MONO);
+  text('hints   ' + S.cheers, px + 20, 350, 24, '#fbbf24', 'left', MONO);
+  text('raid ' + (S.ri + 1) + ' of ' + S.raids.length, px + 20, 384, 18, '#94a3b8', 'left', MONO);
+  text('UP NEXT', px + 20, 430, 14, '#64748b', 'left', MONO);
+  S.raids.slice(S.ri + 1, S.ri + 4).forEach((q, i) => text(S.teams[q.raider].name + ' > ' + S.teams[q.owner].name, px + 20, 458 + i * 26, 17, '#cbd5e1', 'left', MONO));
+  if (!S.raids.slice(S.ri + 1).length) text('last raid', px + 20, 458, 17, '#cbd5e1', 'left', MONO);
+  text(S.solo && r.rep.laptop ? 'YOUR TURN: Space jumps' : r.rep.bot ? 'a bot plays this one' : '', px + 20, 570, 22, '#a3e635', 'left', MONO, 'bold');
+  if (r.stage === 'intro') {
+    box(x0, y0 + 190, 12 * ts, 130, 'rgba(7,11,23,0.88)');
+    text(rt.name + ' raids ' + ot.name, x0 + 6 * ts, y0 + 235, 34, '#e2e8f0', 'center', MONO, 'bold');
+    text(r.rep.name + ' is up. Get the Release Build in ' + tune.raid_time + 's.', x0 + 6 * ts, y0 + 285, 22, '#fbbf24', 'center', MONO);
+  } else if (r.stage === 'result') {
+    box(x0, y0 + 190, 12 * ts, 130, 'rgba(7,11,23,0.9)');
+    const ok = r.cleared === true;
+    text(r.cleared === 'skip' ? 'SKIPPED' : ok ? 'BUILD STOLEN!  +' + r.gain : 'BUG CAUGHT. ' + ot.name + ' +' + tune.builder_bonus, x0 + 6 * ts, y0 + 245, 36, ok ? '#a3e635' : '#fb7185', 'center', MONO, 'bold');
+    text(ok ? 'cleared in ' + r.t.toFixed(1) + 's with ' + r.b.deaths + ' deaths' : r.cleared === 'skip' ? 'no points' : 'time ran out', x0 + 6 * ts, y0 + 290, 20, '#cbd5e1', 'center', MONO);
+  }
+}
+function drawBoard() {
+  const S = state; header('FINAL');
+  const rows = S.board || [], win = rows[0];
+  if (win) { text('KING OF BUGS', W / 2, 120, 26, '#64748b', 'center', MONO); text(win.name, W / 2, 170, 64, win.color, 'center', MONO, 'bold'); }
+  const max = Math.max(1, ...rows.map(r => r.total));
+  rows.forEach((r, i) => {
+    const y = 235 + i * 66;
+    text('#' + (i + 1), 90, y + 22, 30, '#94a3b8', 'center', MONO, 'bold'); text(r.name, 150, y + 22, 26, r.color, 'left', MONO, 'bold');
+    box(420, y + 4, 640 * r.total / max, 38, r.color); text(String(r.total), 1080, y + 22, 28, '#e2e8f0', 'left', MONO, 'bold');
+    text('raid ' + r.raid + '  build ' + r.build + '  fair ' + r.fair, 424, y + 56, 14, '#94a3b8', 'left', MONO);
+  });
+  text('QA finds the bug before the player does. Level design makes the fun fair.', W / 2, 622, 20, '#fbbf24', 'center', MONO);
+}
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
+  scenes[scene].update(STEP); hit.clear();
+}
+let last, acc = 0, ALPHA = 1;
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now;
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { scenes[scene].draw(); }
+function frame() { tick(); requestAnimationFrame(frame); }
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; },
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+};
+
+reset();
+scene = params.get('scene') || 'title';
+last = clock.now();
+netInit();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>
