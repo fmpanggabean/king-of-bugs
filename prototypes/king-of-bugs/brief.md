@@ -3,6 +3,7 @@
 ## In your words
 PRD_King_of_Bugs.txt (v0.1, GAT BINUS workshop, 10 Dec 2026; 4 sessions x 20 min, 10-40 high-school students, 1 laptop host + phones as controllers over own hotspot). Source: C:\Users\fmp\Downloads\Documents\PRD_King_of_Bugs.txt
 Answer to "Build this?": "build the fast prototype"
+After play: "in the test run, when the bug reach the finish line doesnt mean finish designing the level. maybe they are just testing it"
 Quick-question answers: none (all provisional).
 
 **Pitch:** Teams of students build trap-filled levels on their phones, then raid each other's levels as a bug stealing the "Release Build", all projected on one laptop screen.
@@ -29,7 +30,7 @@ Lobby on the projector with a QR code and a growing name list. A student scans, 
 Trouble arrives at the first raid: levels are built to hurt, and the 45-second timer keeps running after each death. A death restarts from Start and costs time only. Builders score when raiders fail, but a level nobody beats loses the Fair Level bonus, so teams balance cruelty against fairness. Later raids hit harder levels as teams learn.
 
 ## Core loop
-- Build: place traps within the budget → test-run your own level → it locks only once you clear it.
+- Build: place traps within the budget → test-run your own level → you lock it yourself, only after clearing a test run.
 - Raid: another team's rep taps to jump through your level in 45 s while teammates cheer with Hint.
 - Score: +100 plus time bonus for clearing, +50 to the builder per failed raid, +50 Fair Level bonus.
 - Repeat per team, then the leaderboard. The host resets for the next batch.
