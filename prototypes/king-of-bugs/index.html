@@ -17,6 +17,7 @@
 <canvas id="game"></canvas>
 <script src="config.js"></script>
 <script src="bugs.js"></script>
+<script src="qr.js"></script>
 <script>
 'use strict';
 // The host screen (the laptop on the projector). It owns all session state; phones are controllers.
@@ -287,11 +288,19 @@ function footer() {
   const left = state.phase === 'lobby' ? (net.on ? 'phones: ' + roster.filter(p => p.connected).length : 'stand-alone: bots fill the seats') : '';
   text(left, W - 28, 693, 18, '#64748b', 'right', MONO);
 }
-function drawQR(x, y, w) { // shortcut: no QR encoder yet, the join link is drawn big instead; add a QR library to scan from the projector
-  box(x, y, w, 90, '#0d1428', '#22d3ee');
-  text(net.on ? 'Join on your phone (same hotspot):' : 'Offline demo: no phones, no server', x + w / 2, y + 22, 18, '#94a3b8', 'center', MONO);
-  text(net.on ? net.url.replace('http://', '') : 'node server.js to let phones join', x + w / 2, y + 58, net.on ? 34 : 22, '#fbbf24', 'center', MONO, 'bold');
-  if (net.on && net.ips.length > 1) text('not loading? try ' + net.ips.slice(1).join(' or '), x + w / 2, y + 108, 16, '#94a3b8', 'center', MONO); // the laptop may have several adapters
+let qrFor = '', qrM = null;
+function drawQR(x, y, w) { // the join link as a QR code to scan from the projector, with the typed link beside it
+  const side = 180;
+  if (net.on && qrFor !== net.url) { qrFor = net.url; qrM = QR.encode(net.url); }
+  if (net.on && qrM) QR.draw(ctx, qrM, x, y, side); else box(x, y, side, side, '#0d1428', '#22d3ee');
+  const tx = x + side + 16, tw = w - side - 16;
+  box(tx, y, tw, side, '#0d1428', '#22d3ee');
+  if (!net.on) { text('Offline demo', tx + tw / 2, y + 60, 24, '#94a3b8', 'center', MONO); text('node server.js to let phones join', tx + tw / 2, y + 100, 15, '#fbbf24', 'center', MONO); return; }
+  text('SCAN TO JOIN', tx + tw / 2, y + 26, 22, '#22d3ee', 'center', MONO, 'bold');
+  text('or open (same hotspot):', tx + tw / 2, y + 56, 15, '#94a3b8', 'center', MONO);
+  const u = net.url.replace('http://', '').split('/');
+  text(u[0], tx + tw / 2, y + 94, 28, '#fbbf24', 'center', MONO, 'bold'); text('/' + u.slice(1).join('/'), tx + tw / 2, y + 126, 22, '#fbbf24', 'center', MONO, 'bold');
+  if (net.ips.length > 1) text('not loading? try ' + net.ips.slice(1).join(' or '), tx + tw / 2, y + 158, 13, '#94a3b8', 'center', MONO); // the laptop may have several adapters
 }
 function popLine(x, y, msg, a) { ctx.globalAlpha = a; text(msg, x, y, 20, '#fb7185', 'left', MONO); ctx.globalAlpha = 1; }
 
@@ -404,13 +413,13 @@ function drawLobby() {
   const S = state; header('');
   const d = S.demo; text('demo level', 640 + 312, 100, 20, '#64748b', 'center', MONO);
   Bugs.drawLevel(ctx, DEMO, d.b, d.t, 640, 120, 52, {});
-  drawQR(30, 90, 580);
-  text('PLAYERS  ' + roster.length, 36, 230, 26, '#e2e8f0', 'left', MONO, 'bold');
+  drawQR(30, 84, 580);
+  text('PLAYERS  ' + roster.length, 36, 296, 24, '#e2e8f0', 'left', MONO, 'bold');
   roster.slice(0, 40).forEach((p, i) => {
-    const x = 36 + (i % 4) * 146, y = 262 + Math.floor(i / 4) * 34;
+    const x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
     box(x, y, 136, 28, '#0d1428', p.connected ? '#22d3ee' : '#334155'); text(p.name, x + 68, y + 14, 15, '#e2e8f0', 'center', MONO);
   });
-  if (!roster.length) text(net.on ? 'waiting for phones...' : 'press Enter to play alone with bots', 320, 330, 22, '#64748b', 'center', MONO);
+  if (!roster.length) text(net.on ? 'waiting for phones...' : 'press Enter to play alone with bots', 320, 380, 22, '#64748b', 'center', MONO);
   text('Host: press Enter to split teams and start BUILD', 640 + 312, 590, 20, '#fbbf24', 'center', MONO);
   text('Build a level with 12 trap points. Others raid it.', 640 + 312, 625, 18, '#94a3b8', 'center', MONO);
 }
