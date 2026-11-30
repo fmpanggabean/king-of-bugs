@@ -8,9 +8,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>King of Bugs</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #d9c3a3; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
-  canvas { display: block; margin: 0 auto; }
+  canvas { display: block; margin: 0 auto; box-shadow: 0 10px 30px rgba(74, 52, 32, 0.25); border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -29,7 +29,7 @@ const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.sp
 const STEP = 1 / 60;
 const W = 1280, H = 720;
 const PIXEL = false;
-const FONT = "'Segoe UI', system-ui, sans-serif";
+const FONT = Bugs.MONO;
 const MONO = Bugs.MONO;
 const TITLE = 'King of Bugs';
 const CONTROLS = ['Enter: start / next step', 'Space (or click): jump when it is your turn', 'S: skip   R twice: reset session', 'P: pause   M: mute'];
@@ -112,7 +112,7 @@ const sfx = {
 };
 
 // ---- Session: the roster survives a reset of the run; Reset Session clears it too ----------
-const TEAM_STYLE = [['Null Ninjas', '#22d3ee'], ['Race Condition', '#fbbf24'], ['Stack Overflow', '#e879f9'], ['Heisenbug', '#a3e635'], ['Off By One', '#fb7185']];
+const TEAM_STYLE = [['Null Ninjas', '#2b99a3'], ['Race Condition', '#d6881a'], ['Stack Overflow', '#b35fb5'], ['Heisenbug', '#569c46'], ['Off By One', '#d95b6a']];
 const DEMO = [{ k: 'pit', c: 3, r: 6 }, { k: 'spike', c: 5, r: 6 }, { k: 'firewall', c: 7, r: 6 }, { k: 'turret', c: 10, r: 5 }];
 let roster = []; // {id, name, cid, human, bot, team, connected}
 let net = { on: false, url: '', ips: [], port: 0 };
@@ -123,11 +123,12 @@ let resetArm = 0; // seconds left to confirm Reset with a second R
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed;
   state = {
-    t: 0, score: 0, gained: '', phase: 'lobby', phaseT: 0, teams: [], raids: [], ri: -1, raid: null, solo: false,
+    t: 0, stage: 0, score: 0, gained: '', phase: 'lobby', phaseT: 0, teams: [], raids: [], ri: -1, raid: null, solo: false,
     demo: { b: Bugs.newBug(), t: 0, m: { rand: rng } }, queue: [], pushT: 0, dirty: true, cheers: 0, pops: [], tapQ: false, board: null,
   };
   roster.forEach(p => { p.team = -1; });
   roster = roster.filter(p => !p.bot);
+  Bugs.setStage(0); // the lobby demo always runs on the meadow
 }
 const stateMsg = () => { state.dirty = true; };
 
@@ -172,7 +173,7 @@ function onPhone(m) {
 }
 function snapFor(p) {
   const S = state, team = S.teams[p.team], r = S.raid;
-  const msg = { type: 'snap', phase: S.phase, name: p.name, left: Math.ceil(S.phase === 'build' ? tune.build_time - S.phaseT : 0), budget: tune.budget };
+  const msg = { type: 'snap', stage: S.stage, phase: S.phase, name: p.name, left: Math.ceil(S.phase === 'build' ? tune.build_time - S.phaseT : 0), budget: tune.budget };
   if (team) msg.team = { id: team.id, name: team.name, color: team.color, level: team.level, rev: team.rev, locked: team.locked, members: team.members.map(m => m.name) };
   if (r && S.phase === 'raid') msg.raid = { stage: r.stage, rep: r.rep === p, raider: S.teams[r.raider].name, owner: S.teams[r.owner].name, left: Math.ceil(tune.raid_time - r.t), deaths: r.b.deaths, mine: r.raider === p.team, n: S.ri + 1, of: S.raids.length };
   if (S.phase === 'board' && S.board) msg.board = { rank: S.board.findIndex(x => x.id === p.team) + 1, rows: S.board.slice(0, 5).map(x => [x.name, x.total]), mine: (S.board.find(x => x.id === p.team) || {}).total };
@@ -184,6 +185,7 @@ function pushAll() { roster.forEach(p => { if (p.human && p.connected && p.cid) 
 function setPhase(ph) { state.phase = ph; state.phaseT = 0; sfx.phase(); stateMsg(); }
 function startSession() {
   const S = state;
+  Bugs.setStage(S.stage);
   const humans = roster.filter(p => p.human && p.connected);
   S.solo = humans.length === 0;
   if (S.solo) roster.push({ id: roster.length + 1, name: 'You (laptop)', cid: null, human: true, bot: false, team: -1, connected: true, laptop: true });
@@ -269,53 +271,127 @@ function hostReset() {
 }
 
 // ---- Drawing helpers ----------------------------------------------------------------------
+const P = Bugs.Paper, PAL = P.PAL;
 const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const PHASE_NAME = { lobby: 'LOBBY', build: 'BUILD', raid: 'RAID', board: 'LEADERBOARD' };
+function paperBg() {
+  clear(PAL.cream);
+  P.fillGrain(ctx, 0, 0, W, H, 1);
+  // subtle layered pastel hills at bottom for cozy Animal Crossing desk backdrop
+  ctx.save();
+  ctx.fillStyle = 'rgba(188, 226, 179, 0.35)';
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.25, H - 150, W * 0.55, H - 85); ctx.quadraticCurveTo(W * 0.85, H - 155, W, H - 70); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(152, 207, 141, 0.28)';
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.2, H - 75, W * 0.48, H - 120); ctx.quadraticCurveTo(W * 0.78, H - 55, W, H - 110); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  P.leaf(ctx, 32, 622, 24, -0.45, '#89cf8a');
+  P.leaf(ctx, W - 34, 626, 26, 0.4, '#7ac576');
+  ctx.restore();
+}
+function stickerText(s, x, y, size, fill, rim = PAL.sticker, rimW = 8, align = 'center', font = FONT, weight = 'bold') {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.shadowColor = PAL.shadow; ctx.shadowOffsetX = 1.5; ctx.shadowOffsetY = 3; ctx.shadowBlur = 4;
+  ctx.strokeStyle = rim; ctx.lineWidth = rimW; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeText(s, x, y);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = fill;
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
 function header(right) {
-  box(0, 0, W, 64, '#0d1428');
-  text('KING OF BUGS', 28, 32, 30, '#22d3ee', 'left', MONO, 'bold');
-  text('// ' + PHASE_NAME[state.phase], 300, 32, 24, '#94a3b8', 'left', MONO);
-  if (right) text(right, W - 28, 32, 34, '#fbbf24', 'right', MONO, 'bold');
+  P.tornStrip(ctx, 0, 0, W, 64, { fill: PAL.ivory, bottom: true, step: 16, amp: 2.2, seed: 3, shadow: 4 });
+  P.leaf(ctx, 38, 32, 21, -0.35, '#6bc474');
+  stickerText('KING OF BUGS', 64, 33, 28, PAL.teal, PAL.sticker, 5, 'left', FONT, 'bold');
+  const ph = PHASE_NAME[state.phase];
+  P.pill(ctx, 294, 15, 194, 34, '#e4f2e1', '#8bc988', 2);
+  text(ph, 391, 32, 18, '#3a7a42', 'center', FONT, 'bold');
+  if (right) {
+    const pw = Math.max(136, right.length * 19 + 34);
+    P.pill(ctx, W - 26 - pw, 12, pw, 40, '#fff4cc', '#e5a632', 2.5);
+    text(right, W - 26 - pw / 2, 33, 25, '#a86512', 'center', FONT, 'bold');
+  }
 }
 const BTN = [{ id: 'next', label: 'NEXT  [Enter]', x: 28, w: 230 }, { id: 'skip', label: 'SKIP  [S]', x: 274, w: 190 }, { id: 'reset', label: 'RESET SESSION  [R R]', x: 480, w: 300 }];
 function footer() {
-  box(0, 664, W, 56, '#0d1428');
+  P.tornStrip(ctx, 0, 662, W, 58, { fill: '#e8d7bc', top: true, step: 16, amp: 2.2, seed: 29, shadow: -3, shadowY: -2.5 });
   BTN.forEach(b => {
     const armed = b.id === 'reset' && resetArm > 0;
-    box(b.x, 674, b.w, 38, armed ? '#7f1d1d' : '#16203a', armed ? '#f43f5e' : '#334155');
-    text(armed ? 'PRESS AGAIN TO RESET' : b.label, b.x + b.w / 2, 693, 17, '#e2e8f0', 'center', MONO);
+    const fill = armed ? PAL.coral : b.id === 'next' ? '#6bc47e' : b.id === 'skip' ? '#f8dea0' : '#f6ece0';
+    const stroke = armed ? '#fffdf6' : PAL.sticker;
+    const ink = (armed || b.id === 'next') ? '#fffdf6' : '#5a3f22';
+    ctx.save();
+    ctx.shadowColor = PAL.shadow; ctx.shadowOffsetX = 1; ctx.shadowOffsetY = 3.5; ctx.shadowBlur = 5;
+    P.roundPath(ctx, b.x, 674, b.w, 38, 12);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.restore();
+    text(armed ? 'PRESS AGAIN TO RESET' : b.label, b.x + b.w / 2, 693, 16, ink, 'center', FONT, 'bold');
   });
   const left = state.phase === 'lobby' ? (net.on ? 'phones: ' + roster.filter(p => p.connected).length : 'stand-alone: bots fill the seats') : '';
-  text(left, W - 28, 693, 18, '#64748b', 'right', MONO);
+  text(left, W - 28, 693, 18, '#6e5842', 'right', FONT, 'bold');
 }
 let qrFor = '', qrM = null;
 function drawQR(x, y, w) { // the join link as a QR code to scan from the projector, with the typed link beside it
   const side = 180;
   if (net.on && qrFor !== net.url) { qrFor = net.url; qrM = typeof QR === 'undefined' ? null : QR.encode(net.url); } // no QR when qr.js did not load: the typed link stays
-  if (net.on && qrM) QR.draw(ctx, qrM, x, y, side); else box(x, y, side, side, '#0d1428', '#22d3ee');
-  const tx = x + side + 16, tw = w - side - 16;
-  box(tx, y, tw, side, '#0d1428', '#22d3ee');
-  if (!net.on) { text('Offline demo', tx + tw / 2, y + 60, 24, '#94a3b8', 'center', MONO); text('node server.js to let phones join', tx + tw / 2, y + 100, 15, '#fbbf24', 'center', MONO); return; }
-  text('SCAN TO JOIN', tx + tw / 2, y + 26, 22, '#22d3ee', 'center', MONO, 'bold');
-  text('or open (same hotspot):', tx + tw / 2, y + 56, 15, '#94a3b8', 'center', MONO);
+  // polaroid cream cardstock mat behind QR
+  P.card(ctx, x - 8, y - 8, side + 16, side + 16, { fill: PAL.ivory, stroke: PAL.border, r: 14, shadow: 5, stitch: false });
+  if (net.on && qrM) QR.draw(ctx, qrM, x, y, side);
+  else {
+    ctx.save();
+    P.roundPath(ctx, x + 6, y + 6, side - 12, side - 12, 10);
+    ctx.fillStyle = PAL.parchment; ctx.fill();
+    ctx.strokeStyle = PAL.border; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    P.leaf(ctx, x + side / 2, y + side / 2, 42, -0.25, '#89cf8a');
+    ctx.restore();
+  }
+  P.washiTape(ctx, x + side / 2, y - 8, 64, 16, -0.05, '#a8dec5');
+  const tx = x + side + 20, tw = w - side - 20;
+  P.card(ctx, tx, y - 8, tw, side + 16, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 5, stitch: true, tape: '#f7d683', tapeW: 72, tapeAngle: 0.04 });
+  if (!net.on) {
+    text('Offline demo', tx + tw / 2, y + 58, 24, PAL.cocoa, 'center', FONT, 'bold');
+    text('node server.js to let phones join', tx + tw / 2, y + 100, 15, PAL.amberInk, 'center', FONT, 'bold');
+    return;
+  }
+  text('SCAN TO JOIN', tx + tw / 2, y + 28, 22, PAL.teal, 'center', FONT, 'bold');
+  text('or open (same hotspot):', tx + tw / 2, y + 58, 15, PAL.taupe, 'center', FONT, 'bold');
   const u = net.url.replace('http://', '').split('/');
-  text(u[0], tx + tw / 2, y + 94, 28, '#fbbf24', 'center', MONO, 'bold'); text('/' + u.slice(1).join('/'), tx + tw / 2, y + 126, 22, '#fbbf24', 'center', MONO, 'bold');
-  if (net.ips.length > 1) text('not loading? try ' + net.ips.slice(1).join(' or '), tx + tw / 2, y + 158, 13, '#94a3b8', 'center', MONO); // the laptop may have several adapters
+  text(u[0], tx + tw / 2, y + 94, 27, '#b86d14', 'center', FONT, 'bold');
+  text('/' + u.slice(1).join('/'), tx + tw / 2, y + 126, 21, '#b86d14', 'center', FONT, 'bold');
+  if (net.ips.length > 1) text('not loading? try ' + net.ips.slice(1).join(' or '), tx + tw / 2, y + 158, 13, PAL.taupe, 'center', FONT, 'bold'); // the laptop may have several adapters
 }
-function popLine(x, y, msg, a) { ctx.globalAlpha = a; text(msg, x, y, 20, '#fb7185', 'left', MONO); ctx.globalAlpha = 1; }
+function popLine(x, y, msg, a) {
+  ctx.save();
+  ctx.globalAlpha = a;
+  const pw = Math.min(720, Math.max(220, msg.length * 11 + 26));
+  ctx.shadowColor = PAL.shadow; ctx.shadowOffsetY = 2; ctx.shadowBlur = 4;
+  P.roundPath(ctx, x - 8, y - 14, pw, 28, 10);
+  ctx.fillStyle = '#fff0ee'; ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = '#e07680'; ctx.lineWidth = 2; ctx.stroke();
+  text(msg, x + 4, y, 17, '#b83a47', 'left', FONT, 'bold');
+  ctx.restore();
+}
 
 // ---- Scenes ---------------------------------------------------------------------------
 const scenes = {
   figures: {
     update(dt) { state.t += dt; },
     draw() {
-      clear('#0a0f1f'); text('Figures', W / 2, 40, 30, '#e2e8f0', 'center', MONO);
+      paperBg();
+      P.pill(ctx, W / 2 - 140, 16, 280, 44, PAL.ivory, PAL.border, 4);
+      P.leaf(ctx, W / 2 - 96, 38, 18, -0.35, '#6bc474');
+      text('Figures', W / 2 + 8, 38, 28, PAL.teal, 'center', FONT, 'bold');
+      P.leaf(ctx, W / 2 + 96, 38, 18, 0.35, '#6bc474');
       const list = [['bug', 'Bug'], ['goal', 'Release Build'], ['turret', 'Debugger Turret'], ['bullet', 'Bullet'], ['firewall', 'Firewall'], ['breakpoint', 'Breakpoint'], ['gc', 'Garbage Collector'], ['pit', 'Null Pit'], ['spike', 'Unit Test Spike']];
+      const tapes = ['#a8dec5', '#f7d683', '#f5b5b8', '#b7d7f0', '#d7c2eb'];
       list.forEach(([k, n], i) => {
         const cx = 140 + (i % 5) * 250, base = (i < 5 ? 250 : 520);
-        box(cx - 100, base - 150, 200, 210, '#0d1428', '#16203a');
+        P.card(ctx, cx - 102, base - 152, 204, 214, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 5, stitch: true, tape: tapes[i % tapes.length], tapeW: 58, tapeAngle: (i % 2 ? 0.05 : -0.05) });
         Bugs.figure(ctx, k, cx, base, 110, state.t);
-        text(n, cx, base + 38, 20, '#e2e8f0', 'center', MONO);
+        text(n, cx, base + 38, 19, PAL.cocoa, 'center', FONT, 'bold');
       });
     },
   },
@@ -326,12 +402,49 @@ const scenes = {
       if (pressed('Enter') || pressed('Space') || clicks.length) { clicks.length = 0; reset(); scene = 'play'; }
     },
     draw() {
-      clear('#0a0f1f');
+      clear(PAL.sky);
+      P.fillGrain(ctx, 0, 0, W, H, 0.85);
+      // fluffy paper-cut clouds across title sky
+      const drawCloud = (cx, cy, s) => {
+        ctx.save(); ctx.shadowColor = 'rgba(76,54,34,0.14)'; ctx.shadowOffsetY = 3; ctx.shadowBlur = 5;
+        ctx.fillStyle = PAL.sticker; ctx.beginPath();
+        ctx.arc(cx - 28 * s, cy + 6 * s, 20 * s, 0, Math.PI * 2);
+        ctx.arc(cx - 4 * s, cy - 6 * s, 26 * s, 0, Math.PI * 2);
+        ctx.arc(cx + 24 * s, cy + 5 * s, 21 * s, 0, Math.PI * 2);
+        ctx.rect(cx - 28 * s, cy + 4 * s, 52 * s, 22 * s);
+        ctx.fill(); ctx.restore();
+      };
+      drawCloud(170, 120, 1.3); drawCloud(1090, 130, 1.4); drawCloud(240, 320, 1.0); drawCloud(1050, 330, 1.1);
+      // two rolling pastel paper hills along bottom
+      ctx.save();
+      ctx.shadowColor = 'rgba(76,54,34,0.14)'; ctx.shadowOffsetY = -3; ctx.shadowBlur = 6;
+      ctx.fillStyle = PAL.hillFar;
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.25, H - 230, W * 0.54, H - 140); ctx.quadraticCurveTo(W * 0.82, H - 245, W, H - 125); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = PAL.hillNear;
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.18, H - 110, W * 0.45, H - 165); ctx.quadraticCurveTo(W * 0.76, H - 85, W, H - 175); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      P.fillGrain(ctx, 0, H - 250, W, 250, 0.7);
+
+      // diorama cardstock mat for live demo level
+      P.card(ctx, 386, 186, 12 * 40 + 28, 8 * 40 + 28, { fill: PAL.ivory, stroke: PAL.border, r: 18, shadow: 8, stitch: false });
       const d = state.demo; Bugs.drawLevel(ctx, DEMO, d.b, d.t, 400, 200, 40, {});
-      text(TITLE, W / 2, 110, 84, '#22d3ee', 'center', MONO, 'bold');
-      text('steal the Release Build. break everyone else\'s level.', W / 2, 175, 24, '#94a3b8', 'center', MONO);
-      CONTROLS.forEach((c, i) => text(c, W / 2, 545 + i * 28, 21, '#cbd5e1', 'center', MONO));
-      text('Enter to start', W / 2, 690, 28, '#fbbf24', 'center', MONO, 'bold');
+      ctx.save(); ctx.strokeStyle = PAL.border; ctx.lineWidth = 2; ctx.strokeRect(400, 200, 12 * 40, 8 * 40); ctx.restore();
+      P.washiTape(ctx, 406, 192, 58, 16, -0.58, '#a8dec5');
+      P.washiTape(ctx, 386 + 12 * 40 + 8, 192, 58, 16, 0.58, '#f7d683');
+
+      // chunky rounded title with sticker rim & flanking leaves
+      P.leaf(ctx, W / 2 - 310, 86, 36, -0.45, '#6bc474');
+      P.leaf(ctx, W / 2 + 310, 86, 36, 0.45, '#6bc474');
+      stickerText(TITLE, W / 2, 86, 76, PAL.teal, PAL.sticker, 14, 'center', FONT, 'bold');
+
+      P.pill(ctx, W / 2 - 320, 134, 640, 36, PAL.ivory, PAL.border, 3);
+      text('steal the Release Build. break everyone else\'s level.', W / 2, 152, 21, PAL.cocoa, 'center', FONT, 'bold');
+
+      P.card(ctx, W / 2 - 320, 526, 640, 128, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 5, stitch: true });
+      CONTROLS.forEach((c, i) => text(c, W / 2, 550 + i * 26, 19, PAL.cocoa, 'center', FONT, 'bold'));
+
+      P.pill(ctx, W / 2 - 145, 664, 290, 42, '#6bc47e', PAL.sticker, 4);
+      text('Enter to start', W / 2, 686, 24, '#fffdf6', 'center', FONT, 'bold');
     },
   },
   play: {
@@ -339,6 +452,12 @@ const scenes = {
       if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
       const S = state; S.t += dt; S.phaseT += dt; resetArm = Math.max(0, resetArm - dt);
       // host controls: keys, then clicks on the three buttons
+      if (S.phase === 'lobby') {
+        const n = Bugs.STAGES.length; let k = S.stage;
+        for (let i = 0; i < n; i++) if (pressed('Digit' + (i + 1)) || pressed('Numpad' + (i + 1))) k = i;
+        if (pressed('ArrowRight')) k = Math.min(n - 1, k + 1); if (pressed('ArrowLeft')) k = Math.max(0, k - 1);
+        if (k !== S.stage) { S.stage = k; sfx.join(); }
+      }
       let act = null;
       if (pressed('Enter')) act = 'next'; else if (pressed('KeyS')) act = 'skip'; else if (pressed('KeyR')) act = 'reset';
       for (const c of clicks) {
@@ -356,7 +475,15 @@ const scenes = {
   },
   pause: {
     update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
-    draw() { scenes.play.draw(); box(0, 0, W, H, 'rgba(0,0,0,0.6)'); text('Paused', W / 2, H / 2, 64, '#fff', 'center', MONO); text('P to resume', W / 2, H / 2 + 60, 24, '#94a3b8', 'center', MONO); },
+    draw() {
+      scenes.play.draw();
+      box(0, 0, W, H, 'rgba(74, 54, 34, 0.42)');
+      P.card(ctx, W / 2 - 220, H / 2 - 100, 440, 200, { fill: PAL.ivory, stroke: PAL.border, r: 22, shadow: 10, stitch: true, tape: '#a8dec5', tapeW: 80 });
+      P.leaf(ctx, W / 2 - 125, H / 2 - 22, 26, -0.35, '#6bc474');
+      P.leaf(ctx, W / 2 + 125, H / 2 - 22, 26, 0.35, '#6bc474');
+      text('Paused', W / 2, H / 2 - 20, 56, PAL.teal, 'center', FONT, 'bold');
+      text('P to resume', W / 2, H / 2 + 44, 22, PAL.taupe, 'center', FONT, 'bold');
+    },
   },
   over: { update() { }, draw() { scenes.play.draw(); } },
   results: { update() { }, draw() { scenes.play.draw(); } },
@@ -402,7 +529,7 @@ function raidUpdate(dt) {
 }
 
 function phaseDraw() {
-  const S = state; clear('#070b17');
+  const S = state; paperBg();
   if (S.phase === 'lobby') drawLobby();
   else if (S.phase === 'build') drawBuild();
   else if (S.phase === 'raid') drawRaid();
@@ -411,79 +538,193 @@ function phaseDraw() {
 }
 function drawLobby() {
   const S = state; header('');
-  const d = S.demo; text('demo level', 640 + 312, 100, 20, '#64748b', 'center', MONO);
+  const d = S.demo;
+  // diorama frame for demo level
+  P.card(ctx, 628, 108, 12 * 52 + 24, 8 * 52 + 24, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 6, stitch: false });
   Bugs.drawLevel(ctx, DEMO, d.b, d.t, 640, 120, 52, {});
+  ctx.save(); ctx.strokeStyle = PAL.border; ctx.lineWidth = 2; ctx.strokeRect(640, 120, 12 * 52, 8 * 52); ctx.restore();
+  P.pill(ctx, 640 + 312 - 86, 86, 172, 28, '#f7d683', PAL.sticker, 2);
+  text('demo level', 640 + 312, 100, 16, '#5a3f22', 'center', FONT, 'bold');
+
   drawQR(30, 84, 580);
-  text('PLAYERS  ' + roster.length, 36, 296, 24, '#e2e8f0', 'left', MONO, 'bold');
-  roster.slice(0, 40).forEach((p, i) => {
+  P.leaf(ctx, 46, 296, 18, -0.35, '#6bc474');
+  text('PLAYERS  ' + roster.length, 66, 296, 23, PAL.cocoa, 'left', FONT, 'bold');
+  const MAXSHOWN = 40, more = Math.max(0, roster.length - MAXSHOWN);
+  if (more) { const i = MAXSHOWN - 1, x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
+    P.card(ctx, x, y, 136, 28, { fill: '#fff4cc', stroke: '#e5a632', r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
+    text('+' + (more + 1) + ' more', x + 68, y + 14, 14, '#9e5d0c', 'center', FONT, 'bold'); }
+  roster.slice(0, more ? MAXSHOWN - 1 : MAXSHOWN).forEach((p, i) => {
     const x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
-    box(x, y, 136, 28, '#0d1428', p.connected ? '#22d3ee' : '#334155'); text(p.name, x + 68, y + 14, 15, '#e2e8f0', 'center', MONO);
+    P.card(ctx, x, y, 136, 28, { fill: PAL.sticker, stroke: p.connected ? '#7bc47f' : PAL.border, r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
+    ctx.save();
+    ctx.fillStyle = p.connected ? '#56b870' : '#bfb09c';
+    ctx.beginPath(); ctx.arc(x + 12, y + 14, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    text(p.name, x + 76, y + 14, 14, PAL.cocoa, 'center', FONT, 'bold');
   });
-  if (!roster.length) text(net.on ? 'waiting for phones...' : 'press Enter to play alone with bots', 320, 380, 22, '#64748b', 'center', MONO);
-  text('Host: press Enter to split teams and start BUILD', 640 + 312, 590, 20, '#fbbf24', 'center', MONO);
-  text('Build a level with 12 trap points. Others raid it.', 640 + 312, 625, 18, '#94a3b8', 'center', MONO);
+  if (!roster.length) {
+    P.card(ctx, 74, 348, 492, 64, { fill: PAL.ivory, stroke: PAL.border, r: 14, shadow: 3, stitch: true });
+    text(net.on ? 'waiting for phones...' : 'press Enter to play alone with bots', 320, 380, 20, PAL.taupe, 'center', FONT, 'bold');
+  }
+  P.pill(ctx, 640 + 312 - 280, 554, 560, 38, '#fff4cc', '#e5a632', 2.5);
+  text('Host: press Enter to split teams and start BUILD', 640 + 312, 574, 19, '#9e5d0c', 'center', FONT, 'bold');
+  text('Build a level with 12 trap points. Others raid it.', 640 + 312, 648, 17, PAL.taupe, 'center', FONT, 'bold');
+  const ns = Bugs.STAGES.length;
+  P.pill(ctx, 640 + 312 - 230, 598, 460, 32, '#e3f5e0', '#63b469', 2.5);
+  text('\u25C0  STAGE ' + (S.stage + 1) + '/' + ns + ': ' + Bugs.STAGES[S.stage].name + '  \u25B6', 640 + 312, 614, 18, '#2f6b3b', 'center', FONT, 'bold');
 }
 function drawBuild() {
   const S = state; header(mmss(tune.build_time - S.phaseT));
   const n = S.teams.length, cw = 232, gap = 12, x0 = (W - n * cw - (n - 1) * gap) / 2;
   S.teams.forEach((t, i) => {
     const x = x0 + i * (cw + gap), y = 90;
-    box(x, y, cw, 540, '#0d1428', t.color);
-    text(t.name, x + cw / 2, y + 28, 22, t.color, 'center', MONO, 'bold');
-    text(t.members.length + ' players' + (t.auto ? ' (bot-built)' : ''), x + cw / 2, y + 56, 15, '#94a3b8', 'center', MONO);
+    P.card(ctx, x, y, cw, 540, { fill: PAL.ivory, stroke: t.color, r: 18, shadow: 6, stitch: false, lineWidth: 3 });
+    // colored team header banner strip at top
+    ctx.save();
+    P.roundPath(ctx, x + 4, y + 4, cw - 8, 44, 13);
+    ctx.fillStyle = t.color; ctx.fill();
+    ctx.restore();
+    text(t.name, x + cw / 2, y + 26, 20, '#fffdf6', 'center', FONT, 'bold');
+    text(t.members.length + ' players' + (t.auto ? ' (bot-built)' : ''), x + cw / 2, y + 61, 14, PAL.taupe, 'center', FONT, 'bold');
+
     const lv = t.locked || !t.auto ? t.level : [];
+    // recessed cream frame around mini level
+    P.card(ctx, x + 5, y + 73, 12 * 18 + 6, 8 * 18 + 6, { fill: PAL.parchment, stroke: PAL.border, r: 8, shadow: 0, stitch: false, lineWidth: 2, grain: false });
     Bugs.drawLevel(ctx, lv, null, S.t, x + 8, y + 76, 18, { mini: true });
     const spent = Bugs.cost(lv);
-    text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 18, '#e2e8f0', 'center', MONO);
-    box(x + 12, y + 76 + 8 * 18 + 42, cw - 24, 10, '#16203a'); box(x + 12, y + 76 + 8 * 18 + 42, (cw - 24) * Math.min(1, spent / tune.budget), 10, t.color);
-    text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 22, t.locked ? '#a3e635' : '#fbbf24', 'center', MONO, 'bold');
-    text(t.locked ? t.how : 'clear a test run, then lock it', x + cw / 2, y + 76 + 8 * 18 + 104, 13, '#64748b', 'center', MONO);
-    t.members.slice(0, 7).forEach((m, k) => text(m.name, x + cw / 2, y + 76 + 8 * 18 + 132 + k * 22, 15, m.bot ? '#64748b' : '#cbd5e1', 'center', MONO));
+    text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 17, PAL.cocoa, 'center', FONT, 'bold');
+    // rounded recessed kraft budget bar
+    P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, cw - 28, 12, 6);
+    ctx.fillStyle = '#e7dac2'; ctx.fill();
+    const bw = (cw - 28) * Math.min(1, spent / tune.budget);
+    if (bw > 0) {
+      P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, Math.max(10, bw), 12, 6);
+      ctx.fillStyle = t.color; ctx.fill();
+    }
+    // pill status stamp
+    P.pill(ctx, x + 28, y + 76 + 8 * 18 + 63, cw - 56, 30, t.locked ? '#e3f5e0' : '#fff3cc', t.locked ? '#63b469' : '#e5a632', 2);
+    text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 18, t.locked ? '#3e8a47' : '#b57114', 'center', FONT, 'bold');
+    text(t.locked ? t.how : 'clear a test run, then lock it', x + cw / 2, y + 76 + 8 * 18 + 106, 12.5, PAL.taupe, 'center', FONT, 'bold');
+    const ROWS = 9, rest = Math.max(0, t.members.length - ROWS); // 9 name rows fit; past that the last row counts the rest
+    t.members.slice(0, rest ? ROWS - 1 : ROWS).concat(rest ? [{ name: '+' + (rest + 1) + ' more', bot: true }] : []).forEach((m, k) => {
+      const my = y + 76 + 8 * 18 + 132 + k * 22;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(212, 190, 155, 0.45)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 20, my + 10); ctx.lineTo(x + cw - 20, my + 10); ctx.stroke();
+      ctx.restore();
+      text(m.name, x + cw / 2, my, 15, m.bot ? PAL.taupe : PAL.cocoa, 'center', FONT, 'bold');
+    });
   });
 }
 function drawRaid() {
   const S = state, r = S.raid, ts = 64, x0 = 28, y0 = 96, rt = S.teams[r.raider], ot = S.teams[r.owner];
   header(r.stage === 'run' ? mmss(tune.raid_time - r.t) : '');
+  // thick cream cardstock diorama frame around raid stage
+  P.card(ctx, x0 - 8, y0 - 8, 12 * ts + 16, 8 * ts + 16, { fill: PAL.ivory, stroke: ot.color, r: 16, shadow: 7, stitch: false, lineWidth: 4, grain: false });
   Bugs.drawLevel(ctx, r.level, r.b, r.t, x0, y0, ts, {});
-  ctx.strokeStyle = ot.color; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, 12 * ts, 8 * ts);
+  ctx.save(); ctx.strokeStyle = ot.color; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, 12 * ts, 8 * ts); ctx.restore();
   // stack trace pops over the level
-  S.pops.filter(p => p.die).slice(-3).forEach((p, i) => popLine(x0 + 14, y0 + 8 * ts - 20 - i * 24, 'at Level.run: ' + p.txt, 1 - p.t / 2.4));
-  S.pops.filter(p => !p.die).forEach(p => { ctx.globalAlpha = 1 - p.t / 2.4; text('go ' + p.txt + '!', x0 + p.x * ts, y0 + 60 - p.t * 30, 18, '#fbbf24', 'center', MONO); ctx.globalAlpha = 1; });
+  S.pops.filter(p => p.die).slice(-3).forEach((p, i) => popLine(x0 + 14, y0 + 8 * ts - 20 - i * 32, 'at Level.run: ' + p.txt, 1 - p.t / 2.4));
+  S.pops.filter(p => !p.die).forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = 1 - p.t / 2.4;
+    const msg = 'go ' + p.txt + '!', cx = x0 + p.x * ts, cy = y0 + 60 - p.t * 30, bw = Math.max(88, msg.length * 10 + 22);
+    P.pill(ctx, cx - bw / 2, cy - 15, bw, 30, '#fff3cc', '#e5a632', 2);
+    text(msg, cx, cy, 16, '#8a520b', 'center', FONT, 'bold');
+    ctx.restore();
+  });
   const px = 820;
-  box(px, 96, 432, 512, '#0d1428', '#16203a');
-  text('RAIDER', px + 20, 124, 14, '#64748b', 'left', MONO); text(rt.name, px + 20, 154, 30, rt.color, 'left', MONO, 'bold');
-  text('plays: ' + r.rep.name, px + 20, 188, 18, '#cbd5e1', 'left', MONO);
-  text('LEVEL BY', px + 20, 232, 14, '#64748b', 'left', MONO); text(ot.name, px + 20, 262, 30, ot.color, 'left', MONO, 'bold');
-  text('deaths  ' + r.b.deaths, px + 20, 316, 24, '#fb7185', 'left', MONO);
-  text('hints   ' + S.cheers, px + 20, 350, 24, '#fbbf24', 'left', MONO);
-  text('raid ' + (S.ri + 1) + ' of ' + S.raids.length, px + 20, 384, 18, '#94a3b8', 'left', MONO);
-  text('UP NEXT', px + 20, 430, 14, '#64748b', 'left', MONO);
-  S.raids.slice(S.ri + 1, S.ri + 4).forEach((q, i) => text(S.teams[q.raider].name + ' > ' + S.teams[q.owner].name, px + 20, 458 + i * 26, 17, '#cbd5e1', 'left', MONO));
-  if (!S.raids.slice(S.ri + 1).length) text('last raid', px + 20, 458, 17, '#cbd5e1', 'left', MONO);
-  text(S.solo && r.rep.laptop ? 'YOUR TURN: Space jumps' : r.rep.bot ? 'a bot plays this one' : '', px + 20, 570, 22, '#a3e635', 'left', MONO, 'bold');
+  P.card(ctx, px, 96, 432, 512, { fill: PAL.ivory, stroke: PAL.border, r: 20, shadow: 6, stitch: true, tape: '#a8dec5', tapeW: 84, tapeAngle: -0.03 });
+  text('RAIDER', px + 22, 126, 13, PAL.taupe, 'left', FONT, 'bold');
+  text(rt.name, px + 22, 156, 28, rt.color, 'left', FONT, 'bold');
+  text('plays: ' + r.rep.name, px + 22, 189, 17, PAL.cocoa, 'left', FONT, 'bold');
+  text('LEVEL BY', px + 22, 232, 13, PAL.taupe, 'left', FONT, 'bold');
+  text(ot.name, px + 22, 262, 28, ot.color, 'left', FONT, 'bold');
+
+  // pill stat chips for deaths and hints
+  P.pill(ctx, px + 20, 298, 184, 38, '#fde8ea', '#e89aa2', 2);
+  text('deaths  ' + r.b.deaths, px + 112, 317, 21, '#b83a47', 'center', FONT, 'bold');
+  P.pill(ctx, px + 216, 298, 184, 38, '#fff3cc', '#e5a632', 2);
+  text('hints   ' + S.cheers, px + 308, 317, 21, '#a86512', 'center', FONT, 'bold');
+
+  text('raid ' + (S.ri + 1) + ' of ' + S.raids.length, px + 22, 366, 17, PAL.taupe, 'left', FONT, 'bold');
+  text('UP NEXT', px + 22, 412, 13, PAL.taupe, 'left', FONT, 'bold');
+  S.raids.slice(S.ri + 1, S.ri + 4).forEach((q, i) => text(S.teams[q.raider].name + ' > ' + S.teams[q.owner].name, px + 22, 440 + i * 26, 17, PAL.cocoa, 'left', FONT, 'bold'));
+  if (!S.raids.slice(S.ri + 1).length) text('last raid', px + 22, 440, 17, PAL.cocoa, 'left', FONT, 'bold');
+
+  if (S.solo && r.rep.laptop) {
+    P.pill(ctx, px + 20, 548, 340, 42, '#6bc47e', PAL.sticker, 3);
+    text('YOUR TURN: Space jumps', px + 190, 569, 20, '#fffdf6', 'center', FONT, 'bold');
+  } else if (r.rep.bot) {
+    text('a bot plays this one', px + 22, 569, 20, '#569c46', 'left', FONT, 'bold');
+  }
+
   if (r.stage === 'intro') {
-    box(x0, y0 + 190, 12 * ts, 130, 'rgba(7,11,23,0.88)');
-    text(rt.name + ' raids ' + ot.name, x0 + 6 * ts, y0 + 235, 34, '#e2e8f0', 'center', MONO, 'bold');
-    text(r.rep.name + ' is up. Get the Release Build in ' + tune.raid_time + 's.', x0 + 6 * ts, y0 + 285, 22, '#fbbf24', 'center', MONO);
+    box(x0, y0, 12 * ts, 8 * ts, 'rgba(245, 236, 218, 0.65)');
+    P.card(ctx, x0 + 48, y0 + 180, 12 * ts - 96, 150, { fill: PAL.ivory, stroke: rt.color, r: 22, shadow: 8, stitch: true, lineWidth: 3.5, tape: '#f7d683', tapeW: 84 });
+    P.leaf(ctx, x0 + 86, y0 + 218, 22, -0.35, '#6bc474');
+    P.leaf(ctx, x0 + 12 * ts - 86, y0 + 218, 22, 0.35, '#6bc474');
+    text(rt.name + ' raids ' + ot.name, x0 + 6 * ts, y0 + 234, 32, PAL.cocoa, 'center', FONT, 'bold');
+    text(r.rep.name + ' is up. Get the Release Build in ' + tune.raid_time + 's.', x0 + 6 * ts, y0 + 286, 20, '#b57114', 'center', FONT, 'bold');
   } else if (r.stage === 'result') {
-    box(x0, y0 + 190, 12 * ts, 130, 'rgba(7,11,23,0.9)');
+    box(x0, y0, 12 * ts, 8 * ts, 'rgba(245, 236, 218, 0.68)');
     const ok = r.cleared === true;
-    text(r.cleared === 'skip' ? 'SKIPPED' : ok ? 'BUILD STOLEN!  +' + r.gain : 'BUG CAUGHT. ' + ot.name + ' +' + tune.builder_bonus, x0 + 6 * ts, y0 + 245, 36, ok ? '#a3e635' : '#fb7185', 'center', MONO, 'bold');
-    text(ok ? 'cleared in ' + r.t.toFixed(1) + 's with ' + r.b.deaths + ' deaths' : r.cleared === 'skip' ? 'no points' : 'time ran out', x0 + 6 * ts, y0 + 290, 20, '#cbd5e1', 'center', MONO);
+    const strokeC = r.cleared === 'skip' ? PAL.border : ok ? '#63b469' : '#de5f6a';
+    P.card(ctx, x0 + 48, y0 + 180, 12 * ts - 96, 150, { fill: PAL.ivory, stroke: strokeC, r: 22, shadow: 8, stitch: true, lineWidth: 3.5, tape: ok ? '#a8dec5' : '#f5b5b8', tapeW: 84 });
+    text(r.cleared === 'skip' ? 'SKIPPED' : ok ? 'BUILD STOLEN!  +' + r.gain : 'BUG CAUGHT. ' + ot.name + ' +' + tune.builder_bonus, x0 + 6 * ts, y0 + 240, 32, r.cleared === 'skip' ? PAL.taupe : ok ? '#3c8c48' : '#cc4654', 'center', FONT, 'bold');
+    text(ok ? 'cleared in ' + r.t.toFixed(1) + 's with ' + r.b.deaths + ' deaths' : r.cleared === 'skip' ? 'no points' : 'time ran out', x0 + 6 * ts, y0 + 290, 19, PAL.cocoa, 'center', FONT, 'bold');
   }
 }
 function drawBoard() {
   const S = state; header('FINAL');
+  // festive pastel paper bunting garland under the header
+  const flags = ['#f6c95b', '#89cf8a', '#7bc8c4', '#f29498', '#c6a5dc'];
+  ctx.save();
+  ctx.strokeStyle = '#9c8468'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 68); ctx.quadraticCurveTo(W / 2, 102, W, 68); ctx.stroke();
+  for (let i = 0; i < 19; i++) {
+    const fx = 36 + i * 67, t = fx / W, fy = 68 + 4 * 17 * t * (1 - t);
+    ctx.shadowColor = 'rgba(76,54,34,0.16)'; ctx.shadowOffsetY = 2; ctx.shadowBlur = 3;
+    ctx.fillStyle = flags[i % flags.length];
+    ctx.beginPath(); ctx.moveTo(fx - 13, fy); ctx.lineTo(fx + 13, fy); ctx.lineTo(fx, fy + 24); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+
   const rows = S.board || [], win = rows[0];
-  if (win) { text('KING OF BUGS', W / 2, 120, 26, '#64748b', 'center', MONO); text(win.name, W / 2, 170, 64, win.color, 'center', MONO, 'bold'); }
+  if (win) {
+    P.card(ctx, W / 2 - 280, 94, 560, 118, { fill: PAL.ivory, stroke: '#e5a632', r: 22, shadow: 6, stitch: true, lineWidth: 3 });
+    P.leaf(ctx, W / 2 - 210, 152, 30, -0.4, '#6bc474');
+    P.leaf(ctx, W / 2 + 210, 152, 30, 0.4, '#6bc474');
+    text('KING OF BUGS', W / 2, 124, 21, PAL.taupe, 'center', FONT, 'bold');
+    stickerText(win.name, W / 2, 168, 54, win.color, PAL.sticker, 8, 'center', FONT, 'bold');
+  }
   const max = Math.max(1, ...rows.map(r => r.total));
+  const medals = ['#f6c95b', '#dfe3e6', '#e2b086'];
   rows.forEach((r, i) => {
-    const y = 235 + i * 66;
-    text('#' + (i + 1), 90, y + 22, 30, '#94a3b8', 'center', MONO, 'bold'); text(r.name, 150, y + 22, 26, r.color, 'left', MONO, 'bold');
-    box(420, y + 4, 640 * r.total / max, 38, r.color); text(String(r.total), 1080, y + 22, 28, '#e2e8f0', 'left', MONO, 'bold');
-    text('raid ' + r.raid + '  build ' + r.build + '  fair ' + r.fair, 424, y + 56, 14, '#94a3b8', 'left', MONO);
+    const y = 228 + i * 68;
+    P.card(ctx, 60, y, 1160, 58, { fill: PAL.ivory, stroke: i === 0 ? '#e5a632' : PAL.border, r: 16, shadow: 4, stitch: false, lineWidth: i === 0 ? 3 : 2 });
+    // rank medal pill
+    P.pill(ctx, 76, y + 11, 56, 36, medals[i] || PAL.parchment, PAL.sticker, 2);
+    text('#' + (i + 1), 104, y + 29, 22, PAL.cocoa, 'center', FONT, 'bold');
+    text(r.name, 150, y + 29, 24, r.color, 'left', FONT, 'bold');
+
+    // rounded cardstock score bar track + fill
+    P.roundPath(ctx, 420, y + 10, 640, 26, 13);
+    ctx.fillStyle = '#efe3cb'; ctx.fill();
+    const bw = 640 * r.total / max;
+    if (bw > 0) {
+      P.roundPath(ctx, 420, y + 10, Math.max(20, bw), 26, 13);
+      ctx.fillStyle = r.color; ctx.fill();
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      P.roundPath(ctx, 424, y + 13, Math.max(12, bw - 8), 8, 4); ctx.fill();
+      ctx.restore();
+    }
+    text(String(r.total), 1080, y + 24, 26, PAL.cocoa, 'left', FONT, 'bold');
+    text('raid ' + r.raid + '  build ' + r.build + '  fair ' + r.fair, 424, y + 46, 13.5, PAL.taupe, 'left', FONT, 'bold');
   });
-  text('QA finds the bug before the player does. Level design makes the fun fair.', W / 2, 622, 20, '#fbbf24', 'center', MONO);
+  P.pill(ctx, W / 2 - 400, 600, 800, 38, '#fff4cc', '#e5a632', 2.5);
+  text('QA finds the bug before the player does. Level design makes the fun fair.', W / 2, 620, 19, '#9e5d0c', 'center', FONT, 'bold');
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
