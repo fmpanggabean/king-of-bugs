@@ -1,1 +1,2 @@
 iteration 2	phone test run no longer locks the level; new LOCK LEVEL button, enabled only for a level that cleared a test run and was not edited since	errors: none on the host play run; not checked: the phone build screen (needs the server and a phone)	evidence/iteration-2-play.png
+iteration 3	host lobby shows a scannable QR code of the phone join link beside the typed link (new qr.js encoder, decoded back from the screenshot)	errors: none; not checked: a real phone scan on a real hotspot	evidence/iteration-3-lobby-qr.png evidence/iteration-3-play.png
