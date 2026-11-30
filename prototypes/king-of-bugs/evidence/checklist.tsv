@@ -1,0 +1,24 @@
+L1	pass	evidence/raid-a.png	dark code-editor backdrop, beetle, gold box, own shapes per trap; the stack-trace line on death is in index.html:raidUpdate but no shot caught one
+L2	pass	index.html:216	build, raid and prove-it-clearable (phone.html:135 test run, bot solver) loop exists
+L3	pass	evidence/raid-a.png	2D side view, whole 12x8 grid on screen
+F1	missing	index.html:290	no QR code: the join link is drawn big instead; name entry and team split are built, rejoin by name is not run
+F2	not_assessed	phone.html:135	built, but no check plays a phone page
+F3	not_assessed	index.html:373	host side shown in raid-a.png (timer, respawn, intro); TAP from a phone and Hint were never run
+F4	pass	evidence/figures.png	all six traps drawn with their prices in bugs.js KINDS
+F5	not_assessed	index.html:466	scoring and board are in the code, no shot of the board
+F6	pass	evidence/play.png	Next, Skip, Reset buttons and keys; build timer 6:00; raid 45s per attempt
+F7	not_assessed	index.html:94	sound effects are in code, nobody can hear them in this check
+S1	not_assessed	index.html:184	teams are made (play.png); rejoin by name was never run
+S2	pass	index.html:216	solver validates or trims every unlocked level; raid-a.png shows bot-built levels being raided
+S3	not_assessed	index.html:149	hint relay is built, a phone never pressed it
+S4	not_assessed	index.html:403	the demo level runs in the lobby and on the title, not shot
+M1	missing	index.html:290	no QR code, only the typed link
+M2	not_assessed	index.html:149	needs a real phone
+M3	pass	evidence/play.png	Enter starts the build phase with teams split
+M4	not_assessed	phone.html:135	needs a real phone
+M5	not_assessed	phone.html:135	needs a real phone
+M6	not_assessed	phone.html:135	needs a real phone
+C1	pass	evidence/raid-a.png	levels with pits, turrets, fire and spikes, 45s timer
+C2	pass	bugs.js:96	a death respawns at the start and the clock keeps running
+C3	pass	index.html:239	builder +50 per failed raid, fair bonus when a team clears
+C4	missing	-	no ramp: levels get harder only if teams build harder ones

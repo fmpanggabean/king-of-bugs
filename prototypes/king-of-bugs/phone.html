@@ -1,0 +1,172 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: Do 10 to 40 students stay hooked through build, raid and results in 20 minutes? -->
+<!-- Date: 2026-11-30 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>King of Bugs - phone</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  html, body { margin: 0; min-height: 100%; background: #070b17; color: #e2e8f0; font: 16px system-ui, sans-serif; user-select: none; }
+  body { padding: 10px; max-width: 520px; margin: 0 auto; }
+  h1 { font: bold 22px Consolas, monospace; color: #22d3ee; margin: 4px 0 10px; }
+  .mono { font-family: Consolas, 'Courier New', monospace; }
+  .view { display: none; } .view.on { display: block; }
+  input { width: 100%; font: 22px Consolas, monospace; padding: 14px; border-radius: 8px; border: 2px solid #22d3ee; background: #0d1428; color: #fff; }
+  button { font: bold 17px Consolas, monospace; padding: 14px; border-radius: 8px; border: 2px solid #334155; background: #16203a; color: #e2e8f0; width: 100%; }
+  button.pri { border-color: #22d3ee; background: #0e7490; } button.warn { border-color: #fb7185; }
+  .row { display: flex; gap: 8px; margin: 8px 0; } .row > * { flex: 1; }
+  .card { background: #0d1428; border: 2px solid #16203a; border-radius: 8px; padding: 10px; margin: 8px 0; }
+  canvas#ed { width: 100%; display: block; border-radius: 6px; border: 2px solid #16203a; }
+  .traps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+  .traps button { padding: 6px 2px; font-size: 12px; line-height: 1.2; } .traps button.sel { border-color: #fbbf24; background: #3a2d05; }
+  .traps canvas { width: 54px; height: 44px; display: block; margin: 0 auto 2px; }
+  #tap { width: 100%; height: 62vh; font-size: 44px; border-color: #a3e635; background: #365314; border-radius: 16px; touch-action: none; }
+  #hint { width: 100%; height: 40vh; font-size: 34px; border-color: #fbbf24; background: #3a2d05; border-radius: 16px; }
+  .big { font: bold 30px Consolas, monospace; } .dim { color: #94a3b8; } .good { color: #a3e635; } .bad { color: #fb7185; }
+</style>
+</head>
+<body>
+<h1>KING OF BUGS</h1>
+
+<div id="join" class="view on">
+  <div class="card">Type your name to join the session.</div>
+  <input id="nm" maxlength="14" placeholder="your name" autocomplete="off">
+  <div class="row"><button class="pri" id="go">JOIN</button></div>
+  <div id="jmsg" class="dim mono"></div>
+</div>
+
+<div id="wait" class="view">
+  <div class="card"><div class="big" id="wname"></div><div class="dim">Connected. Waiting for the host to start. Teams are made when the host presses Start.</div></div>
+</div>
+
+<div id="build" class="view">
+  <div class="card"><div class="big mono" id="tname"></div><div class="dim mono" id="tmem"></div>
+    <div class="row"><div class="mono" id="bud"></div><div class="mono" id="btime" style="text-align:right"></div></div></div>
+  <canvas id="ed"></canvas>
+  <div class="traps" id="traps"></div>
+  <div class="row"><button id="test" class="pri">TEST RUN</button><button id="clr" class="warn">CLEAR ALL</button></div>
+  <div id="bmsg" class="mono dim">Tap a trap, then a tile. Tap a placed trap to remove it. Clear the level once to lock it.</div>
+</div>
+
+<div id="raid" class="view">
+  <div class="card"><div class="big mono" id="rwho"></div><div class="mono dim" id="rinfo"></div></div>
+  <button id="tap" class="" style="display:none">TAP = JUMP</button>
+  <button id="hint" style="display:none">HINT!</button>
+  <div id="rmsg" class="mono dim"></div>
+</div>
+
+<div id="board" class="view">
+  <div class="card"><div class="big mono" id="brank"></div><div class="mono" id="bscore"></div></div>
+  <div class="card mono" id="brows"></div>
+  <div class="dim mono">QA finds the bug before the player does. Level design makes the fun fair.</div>
+</div>
+
+<script src="config.js"></script>
+<script src="bugs.js"></script>
+<script>
+'use strict';
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value });
+const $ = id => document.getElementById(id);
+const cid = localStorage.kob_cid || (localStorage.kob_cid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''));
+let S = null, level = [], rev = 0, sel = 'pit', mode = 'edit', deadline = 0, tmsg = '';
+
+function up(m) { fetch('/up', { method: 'POST', body: JSON.stringify({ cid, ...m }), keepalive: true }).catch(() => {}); }
+function view(id) { document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id)); }
+function join(name) { localStorage.kob_name = name; up({ type: 'join', name }); }
+$('go').onclick = () => { const n = $('nm').value.trim(); if (n) join(n); else $('jmsg').textContent = 'type a name first'; };
+$('nm').value = localStorage.kob_name || '';
+
+// ---- Connection: reconnects by itself and rejoins with the same name -------------------------
+const es = new EventSource('/events?cid=' + cid);
+es.onopen = () => { if (localStorage.kob_name) join(localStorage.kob_name); };
+es.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'reset') { S = null; level = []; rev = 0; mode = 'edit'; view('join'); return; }
+  if (m.type === 'snap') { S = m; deadline = Date.now() + m.left * 1000; render(); }
+};
+es.onerror = () => { $('jmsg').textContent = 'connection lost, retrying...'; };
+
+// ---- Trap buttons ----------------------------------------------------------------------------
+Bugs.ORDER.forEach(k => {
+  const b = document.createElement('button'), c = document.createElement('canvas');
+  c.width = 108; c.height = 88; b.appendChild(c);
+  const g = c.getContext('2d'); g.fillStyle = '#0a0f1f'; g.fillRect(0, 0, 108, 88); Bugs.figure(g, k, 54, 76, 56, 0);
+  b.append(Bugs.KINDS[k].name + ' ' + Bugs.KINDS[k].cost); b.onclick = () => { sel = k; drawTraps(); };
+  b.dataset.k = k; $('traps').appendChild(b);
+});
+function drawTraps() { [...$('traps').children].forEach(b => b.classList.toggle('sel', b.dataset.k === sel)); }
+
+// ---- Editor canvas ---------------------------------------------------------------------------
+const ed = $('ed'), ectx = ed.getContext('2d');
+function sizeEd() { const w = Math.min(500, innerWidth - 20), r = devicePixelRatio || 1; ed.width = Math.round(w * r); ed.height = Math.round(w * 8 / 12 * r); ed.style.height = (w * 8 / 12) + 'px'; ectx.setTransform(r, 0, 0, r, 0, 0); return w; }
+let testBug = null, testT = 0, lastF = 0;
+function drawEd() {
+  const w = sizeEd(), ts = w / 12;
+  Bugs.drawLevel(ectx, level, mode === 'test' ? testBug : null, mode === 'test' ? testT : 0, 0, 0, ts, {});
+  if (S && S.team && S.team.locked) { ectx.fillStyle = 'rgba(7,11,23,0.55)'; ectx.fillRect(0, 0, w, w * 8 / 12); ectx.fillStyle = '#a3e635'; ectx.font = 'bold 22px Consolas, monospace'; ectx.textAlign = 'center'; ectx.fillText('LOCKED', w / 2, w / 3); }
+}
+function loop(now) {
+  if (mode === 'test') {
+    const dt = Math.min(0.05, (now - lastF) / 1000); lastF = now; let acc = dt;
+    while (acc > 1e-9 && !testBug.cleared) { const h = Math.min(acc, 1 / 60); const ev = Bugs.step(level, testBug, testT, h, tapQ); tapQ = false; testT += h; acc -= h; }
+    if (testBug.cleared) { mode = 'edit'; up({ type: 'cleared', level }); $('bmsg').textContent = 'Cleared! Level locked. Wait for the raid.'; $('bmsg').className = 'mono good'; }
+  }
+  if ($('build').classList.contains('on')) drawEd();
+  requestAnimationFrame(loop);
+}
+let tapQ = false;
+ed.addEventListener('pointerdown', e => {
+  if (!S || !S.team || S.team.locked) return;
+  if (mode === 'test') { tapQ = true; e.preventDefault(); return; }
+  const r = ed.getBoundingClientRect(), c = Math.floor((e.clientX - r.left) / r.width * 12), row = Math.floor((e.clientY - r.top) / r.height * 8);
+  const tr = Bugs.isGround(sel) ? Bugs.GROUND : row, ex = level.findIndex(it => it.c === c && it.r === tr);
+  if (ex >= 0) level.splice(ex, 1);
+  else {
+    const next = Bugs.clean(level.concat({ k: sel, c, r: tr }), S.budget);
+    if (next.length === level.length) { $('bmsg').textContent = Bugs.cost(level) + Bugs.KINDS[sel].cost > S.budget ? 'Not enough budget.' : 'Cannot place there.'; $('bmsg').className = 'mono bad'; return; }
+    level = next;
+  }
+  $('bmsg').className = 'mono dim'; $('bmsg').textContent = 'Tap a trap, then a tile. Clear the level once to lock it.';
+  up({ type: 'edit', level }); updBudget();
+});
+$('test').onclick = () => { if (S.team.locked) return; mode = 'test'; testBug = Bugs.newBug(); testT = 0; lastF = performance.now(); $('bmsg').className = 'mono'; $('bmsg').textContent = 'TEST: tap the level to jump. Reach the gold box!'; };
+$('clr').onclick = () => { if (S.team.locked) return; level = []; mode = 'edit'; up({ type: 'edit', level }); updBudget(); };
+function updBudget() { $('bud').textContent = 'budget ' + (S.budget - Bugs.cost(level)) + ' / ' + S.budget + ' left'; }
+
+// ---- Raid buttons: pointerdown so the tap leaves the phone at once ----------------------------
+$('tap').addEventListener('pointerdown', e => { e.preventDefault(); up({ type: 'tap' }); if (navigator.vibrate) navigator.vibrate(15); });
+$('hint').addEventListener('pointerdown', e => { e.preventDefault(); up({ type: 'hint' }); });
+
+function render() {
+  if (!S) return;
+  if (S.phase === 'lobby' || !S.team && S.phase !== 'board') { $('wname').textContent = S.name; return view('wait'); }
+  if (S.phase === 'build') {
+    view('build'); $('tname').textContent = S.team.name; $('tname').style.color = S.team.color; $('tmem').textContent = S.team.members.join(', ');
+    if (S.team.rev > rev || S.team.locked) { level = S.team.level.slice(); rev = S.team.rev; }
+    if (S.team.locked) { mode = 'edit'; $('bmsg').className = 'mono good'; $('bmsg').textContent = 'LOCKED. Wait for the raid phase.'; }
+    updBudget(); drawTraps(); return;
+  }
+  if (S.phase === 'raid' && S.raid) {
+    view('raid'); const r = S.raid;
+    $('rwho').textContent = r.raider + ' raids ' + r.owner;
+    $('rinfo').textContent = 'raid ' + r.n + ' of ' + r.of + '  |  deaths ' + r.deaths;
+    $('tap').style.display = r.rep && r.stage !== 'result' ? 'block' : 'none';
+    $('hint').style.display = !r.rep && r.mine && r.stage !== 'result' ? 'block' : 'none';
+    $('rmsg').textContent = r.rep ? (r.stage === 'intro' ? 'You are up! Get ready...' : 'Your bug walks by itself. Tap to jump.') : r.mine ? 'Your teammate is playing. Press HINT to cheer!' : 'Watching the big screen.';
+    return;
+  }
+  if (S.phase === 'board' && S.board) {
+    view('board'); $('brank').textContent = S.board.rank ? 'Your team: #' + S.board.rank : 'Final';
+    $('bscore').textContent = S.board.mine != null ? S.board.mine + ' points' : '';
+    $('brows').innerHTML = S.board.rows.map((x, i) => '#' + (i + 1) + ' ' + x[0] + ' ... ' + x[1]).join('<br>'); return;
+  }
+  view('wait'); $('wname').textContent = S.name;
+}
+setInterval(() => { if (S && S.phase === 'build') $('btime').textContent = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) + 's'; }, 250);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
