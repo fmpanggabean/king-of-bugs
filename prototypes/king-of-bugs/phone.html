@@ -48,7 +48,8 @@
   <canvas id="ed"></canvas>
   <div class="traps" id="traps"></div>
   <div class="row"><button id="test" class="pri">TEST RUN</button><button id="clr" class="warn">CLEAR ALL</button></div>
-  <div id="bmsg" class="mono dim">Tap a trap, then a tile. Tap a placed trap to remove it. Clear the level once to lock it.</div>
+  <div class="row"><button id="lock" disabled>LOCK LEVEL (clear a test run first)</button></div>
+  <div id="bmsg" class="mono dim">Tap a trap, then a tile. Tap a placed trap to remove it. Test-run it to clear it, then lock it.</div>
 </div>
 
 <div id="raid" class="view">
@@ -112,7 +113,7 @@ function loop(now) {
   if (mode === 'test') {
     const dt = Math.min(0.05, (now - lastF) / 1000); lastF = now; let acc = dt;
     while (acc > 1e-9 && !testBug.cleared) { const h = Math.min(acc, 1 / 60); const ev = Bugs.step(level, testBug, testT, h, tapQ); tapQ = false; testT += h; acc -= h; }
-    if (testBug.cleared) { mode = 'edit'; up({ type: 'cleared', level }); $('bmsg').textContent = 'Cleared! Level locked. Wait for the raid.'; $('bmsg').className = 'mono good'; }
+    if (testBug.cleared) { mode = 'edit'; proved = JSON.stringify(level); updLock(); $('bmsg').textContent = 'Test cleared! Keep editing, or press LOCK LEVEL when you are done.'; $('bmsg').className = 'mono good'; }
   }
   if ($('build').classList.contains('on')) drawEd();
   requestAnimationFrame(loop);
@@ -129,12 +130,20 @@ ed.addEventListener('pointerdown', e => {
     if (next.length === level.length) { $('bmsg').textContent = Bugs.cost(level) + Bugs.KINDS[sel].cost > S.budget ? 'Not enough budget.' : 'Cannot place there.'; $('bmsg').className = 'mono bad'; return; }
     level = next;
   }
-  $('bmsg').className = 'mono dim'; $('bmsg').textContent = 'Tap a trap, then a tile. Clear the level once to lock it.';
+  $('bmsg').className = 'mono dim'; $('bmsg').textContent = 'Tap a trap, then a tile. Test-run it to clear it, then lock it.';
   up({ type: 'edit', level }); updBudget();
 });
 $('test').onclick = () => { if (S.team.locked) return; mode = 'test'; testBug = Bugs.newBug(); testT = 0; lastF = performance.now(); $('bmsg').className = 'mono'; $('bmsg').textContent = 'TEST: tap the level to jump. Reach the gold box!'; };
 $('clr').onclick = () => { if (S.team.locked) return; level = []; mode = 'edit'; up({ type: 'edit', level }); updBudget(); };
-function updBudget() { $('bud').textContent = 'budget ' + (S.budget - Bugs.cost(level)) + ' / ' + S.budget + ' left'; }
+// A cleared test run only proves the level can be beaten; locking is the team's own decision.
+// Any edit after the proof un-proves it, so what gets locked is always what was cleared.
+let proved = '';
+function updLock() {
+  const ok = proved === JSON.stringify(level), b = $('lock');
+  b.disabled = !ok; b.className = ok ? 'pri' : ''; b.textContent = ok ? 'LOCK LEVEL (done designing)' : 'LOCK LEVEL (clear a test run first)';
+}
+$('lock').onclick = () => { if (proved === JSON.stringify(level) && !S.team.locked) { up({ type: 'cleared', level }); $('bmsg').className = 'mono good'; $('bmsg').textContent = 'Level locked. Wait for the raid.'; } };
+function updBudget() { $('bud').textContent = 'budget ' + (S.budget - Bugs.cost(level)) + ' / ' + S.budget + ' left'; updLock(); }
 
 // ---- Raid buttons: pointerdown so the tap leaves the phone at once ----------------------------
 $('tap').addEventListener('pointerdown', e => { e.preventDefault(); up({ type: 'tap' }); if (navigator.vibrate) navigator.vibrate(15); });

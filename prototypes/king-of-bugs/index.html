@@ -428,7 +428,7 @@ function drawBuild() {
     text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 18, '#e2e8f0', 'center', MONO);
     box(x + 12, y + 76 + 8 * 18 + 42, cw - 24, 10, '#16203a'); box(x + 12, y + 76 + 8 * 18 + 42, (cw - 24) * Math.min(1, spent / tune.budget), 10, t.color);
     text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 22, t.locked ? '#a3e635' : '#fbbf24', 'center', MONO, 'bold');
-    text(t.locked ? t.how : 'must clear its own level to lock', x + cw / 2, y + 76 + 8 * 18 + 104, 13, '#64748b', 'center', MONO);
+    text(t.locked ? t.how : 'clear a test run, then lock it', x + cw / 2, y + 76 + 8 * 18 + 104, 13, '#64748b', 'center', MONO);
     t.members.slice(0, 7).forEach((m, k) => text(m.name, x + cw / 2, y + 76 + 8 * 18 + 132 + k * 22, 15, m.bot ? '#64748b' : '#cbd5e1', 'center', MONO));
   });
 }

@@ -1,0 +1,1 @@
+iteration 2	phone test run no longer locks the level; new LOCK LEVEL button, enabled only for a level that cleared a test run and was not edited since	errors: none on the host play run; not checked: the phone build screen (needs the server and a phone)	evidence/iteration-2-play.png
