@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debrief Ronde 1 — King of Bugs</title>
+<style>
+  :root {
+    --cream: #efe5cf;
+    --ivory: #fffaf0;
+    --border: #d9c5a3;
+    --shadow: #c4ab82;
+    --cocoa: #4a3728;
+    --taupe: #7d6a56;
+    --teal: #2e8575;
+    --teal-dark: #1d5e52;
+    --green: #6bc47e;
+    --green-dark: #459456;
+    --amber: #e5a632;
+    --amber-dark: #b57710;
+    --coral: #e67378;
+    --coral-dark: #b8424a;
+    --font: 'Arial Rounded MT Bold', 'Trebuchet MS', ui-rounded, system-ui, sans-serif;
+    --mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: linear-gradient(160deg, #fff1d6 0%, #efe5cf 55%, #dff2ec 100%);
+    color: var(--cocoa);
+    font-family: var(--font);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image: radial-gradient(rgba(74, 55, 40, 0.08) 1.5px, transparent 1.5px);
+    background-size: 26px 26px;
+    pointer-events: none;
+  }
+
+  .deck {
+    position: relative;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 32px 16px;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    z-index: 2;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--ivory);
+    border: 3px solid #fffdf6;
+    border-radius: 999px;
+    padding: 6px 18px 6px 12px;
+    font-size: 16px;
+    font-weight: bold;
+    color: #9c5b0c;
+    box-shadow: 0 4px 0 var(--shadow);
+  }
+
+  .progress-wrap {
+    flex: 1;
+    max-width: 340px;
+    height: 14px;
+    background: rgba(255, 250, 240, 0.8);
+    border-radius: 999px;
+    padding: 2px;
+    border: 2px solid #fffdf6;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--amber), var(--green));
+    border-radius: 999px;
+    transition: width 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .pill {
+    background: var(--ivory);
+    border: 3px solid #fffdf6;
+    color: var(--cocoa);
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 15px;
+    font-weight: bold;
+    box-shadow: 0 3px 0 var(--shadow);
+  }
+
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 0;
+    min-height: 0;
+  }
+
+  .slide {
+    display: none;
+    width: 100%;
+    height: 100%;
+    max-height: 610px;
+    background: var(--ivory);
+    border: 4px solid #fffdf6;
+    border-radius: 30px;
+    padding: 28px 36px;
+    box-shadow: 0 10px 0 var(--shadow), 0 20px 40px rgba(74, 55, 40, 0.16);
+    position: relative;
+    overflow: hidden;
+    animation: slideIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+  }
+
+  .slide.active {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .tag {
+    display: inline-block;
+    background: #fff4cc;
+    border: 2.5px solid var(--amber);
+    color: #965708;
+    border-radius: 999px;
+    padding: 5px 15px;
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 10px;
+    width: fit-content;
+  }
+  .tag.teal { background: #dff5f0; border-color: var(--teal); color: var(--teal-dark); }
+  .tag.green { background: #e6f7e5; border-color: var(--green); color: #2b7333; }
+  .tag.coral { background: #ffe8ea; border-color: var(--coral); color: var(--coral-dark); }
+
+  h1 { margin: 0 0 14px; font-size: clamp(30px, 3.8vw, 46px); line-height: 1.1; color: var(--teal); }
+  h2 { margin: 0 0 14px; font-size: clamp(24px, 2.8vw, 35px); line-height: 1.15; color: var(--cocoa); }
+
+  .split { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 24px; align-items: center; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card-stack { display: flex; flex-direction: column; gap: 12px; }
+
+  .card {
+    background: #fffdf8;
+    border: 2.5px solid var(--border);
+    border-radius: 18px;
+    padding: 16px 18px;
+    box-shadow: 0 4px 0 #e0cfb3;
+  }
+  .card.good { background: #effbf0; border-color: #84c982; box-shadow: 0 4px 0 #b7dfb5; }
+  .card.bad { background: #fff0f1; border-color: #e6949a; box-shadow: 0 4px 0 #e6b8bc; }
+  .card.amber { background: #fff8e3; border-color: #ebbd5b; box-shadow: 0 4px 0 #e4cc92; }
+  .card.teal { background: #e8f7f4; border-color: #79bdb1; box-shadow: 0 4px 0 #b0dad2; }
+
+  .card h3 { margin: 0 0 8px; font-size: 19px; }
+  .card.good h3 { color: #2b7333; }
+  .card.bad h3 { color: #b53a45; }
+  .card.amber h3 { color: #9c5b0c; }
+  .card.teal h3 { color: #1d5e52; }
+  .card ul { margin: 0; padding-left: 18px; font-size: 16.5px; line-height: 1.48; }
+  .card li + li { margin-top: 5px; }
+
+  /* Poll cards Slide 1 */
+  .poll-card {
+    cursor: pointer;
+    text-align: center;
+    transition: transform 0.12s ease;
+  }
+  .poll-card:hover { transform: translateY(-4px); }
+  .poll-card:active { transform: scale(0.97); }
+  .poll-count {
+    font-size: 46px;
+    font-weight: bold;
+    line-height: 1.1;
+    margin: 8px 0 4px;
+  }
+
+  /* Interactive Score Simulator Slide 2 */
+  .sim-panel {
+    background: #fffdf8;
+    border: 3px solid var(--border);
+    border-radius: 22px;
+    padding: 20px 22px;
+    box-shadow: 0 6px 0 #e0cfb3;
+  }
+  .score-big {
+    font-size: 56px;
+    font-weight: bold;
+    color: var(--teal);
+    line-height: 1;
+    margin: 8px 0;
+  }
+  .bar-track {
+    height: 22px;
+    background: #ede0c8;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 12px 0;
+    border: 2px solid #fffdf6;
+  }
+  .bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--amber), var(--green));
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .toggle-row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+
+  .tab-btn {
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: bold;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 2.5px solid var(--border);
+    background: #fffdf8;
+    color: var(--cocoa);
+    cursor: pointer;
+    box-shadow: 0 3px 0 #dfd0b4;
+    transition: all 0.12s ease;
+  }
+  .tab-btn:hover { transform: translateY(-1px); }
+  .tab-btn.active { background: var(--teal); color: #fffdf6; border-color: #fffdf6; box-shadow: 0 3px 0 var(--teal-dark); }
+  .tab-btn.active.green { background: var(--green); box-shadow: 0 3px 0 var(--green-dark); }
+  .tab-btn.active.amber { background: var(--amber); box-shadow: 0 3px 0 var(--amber-dark); }
+  .tab-btn.active.coral { background: var(--coral); box-shadow: 0 3px 0 var(--coral-dark); }
+
+  .canvas-frame {
+    background: #fffdf8;
+    border: 4px solid #fffdf6;
+    border-radius: 22px;
+    padding: 10px;
+    box-shadow: 0 6px 0 var(--shadow), 0 12px 24px rgba(74, 55, 40, 0.14);
+    position: relative;
+  }
+  .canvas-frame canvas { width: 100%; height: auto; display: block; border-radius: 14px; }
+
+  .live-badge {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    background: rgba(255, 250, 240, 0.92);
+    border: 2px solid var(--border);
+    color: var(--cocoa);
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #e6535b; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); opacity: 0.55; } }
+
+  .code-pop {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 14px;
+    background: #fff0f1;
+    border: 2px solid #e07680;
+    color: #b83a47;
+    padding: 4px 10px;
+    border-radius: 9px;
+    margin: 2px 4px 2px 0;
+  }
+
+  .callout {
+    margin-top: 14px;
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: #eaf6f4;
+    border: 2px dashed var(--teal);
+    font-size: 16.5px;
+    color: #1f6357;
+  }
+
+  /* Interactive Checklist Slide 6 */
+  .checklist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .checklist li {
+    background: #fffdf8;
+    border: 3px solid var(--border);
+    border-radius: 18px;
+    padding: 16px 18px;
+    font-size: 16.5px;
+    box-shadow: 0 4px 0 #e0cfb3;
+    cursor: pointer;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    transition: all 0.14s ease;
+  }
+  .checklist li:hover { transform: translateY(-2px); }
+  .checklist li.checked { background: #effbf0; border-color: var(--green); box-shadow: 0 4px 0 #b7dfb5; }
+  .chk-box {
+    width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+    border: 2.5px solid var(--border); background: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; font-weight: bold; color: #fff;
+    transition: all 0.14s ease;
+  }
+  .checklist li.checked .chk-box { background: var(--green); border-color: var(--green-dark); }
+  .checklist strong { display: block; color: var(--teal); margin-bottom: 3px; font-size: 18px; }
+
+  .ready-banner {
+    margin-top: 14px;
+    padding: 12px 20px;
+    border-radius: 16px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: bold;
+    background: #fff4cc;
+    border: 2.5px dashed var(--amber);
+    color: #9c5b0c;
+    transition: all 0.2s ease;
+  }
+  .ready-banner.all-done {
+    background: var(--green);
+    border: 3px solid #fffdf6;
+    color: #fffdf6;
+    box-shadow: 0 5px 0 var(--green-dark);
+    transform: scale(1.01);
+  }
+
+  .controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; z-index: 2; }
+  .btn-group { display: flex; gap: 10px; }
+  button.nav {
+    font-family: var(--font); font-size: 16px; font-weight: bold;
+    padding: 10px 22px; border-radius: 15px; border: 3px solid #fffdf6;
+    background: var(--ivory); color: var(--cocoa); cursor: pointer;
+    box-shadow: 0 4px 0 var(--shadow); transition: transform 0.08s ease;
+  }
+  button.nav:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
+  button.nav.pri { background: var(--green); color: #fffdf6; box-shadow: 0 4px 0 var(--green-dark); }
+  button.nav:disabled { opacity: 0.45; cursor: default; }
+
+  .dots { display: flex; gap: 8px; align-items: center; }
+  .dot { width: 11px; height: 11px; border-radius: 999px; background: rgba(74, 55, 40, 0.25); cursor: pointer; transition: all 0.18s ease; }
+  .dot.active { width: 30px; background: var(--amber); }
+  .hint-key { font-size: 14px; color: var(--taupe); }
+
+  @media (max-width: 960px) {
+    .split, .grid-2, .grid-3, .checklist { grid-template-columns: 1fr; }
+    .slide { overflow-y: auto; padding: 20px; }
+    .progress-wrap { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+  <div class="topbar">
+    <div class="brand">
+      <canvas id="brandGoal" width="32" height="32" style="width:26px;height:26px;"></canvas>
+      KING OF BUGS &middot; DEBRIEF RONDE 1
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="pbar"></div></div>
+    <div class="pill" id="counter">1 / 6</div>
+  </div>
+
+  <div class="stage">
+    <!-- SLIDE 1: INTERACTIVE CLASS POLL -->
+    <section class="slide active">
+      <div class="tag">BEDAH HASIL RONDE 1 &middot; ANGKAT TANGAN!</div>
+      <h1>Gimana Rasanya Ronde Pertama Tadi?</h1>
+      <div class="grid-3">
+        <div class="card bad poll-card" data-poll="0">
+          <h3>Level Anti-Lolos</h3>
+          <div class="poll-count" style="color:#b53a45;" id="p0">0</div>
+          <div style="font-size:15px;color:var(--taupe);">Tim yang kehilangan <strong>+50 Fair Bonus</strong></div>
+          <div style="font-size:12px;margin-top:8px;opacity:0.7;">(Klik buat hitung suara)</div>
+        </div>
+        <div class="card good poll-card" data-poll="1">
+          <h3>Bikin Deg-degan!</h3>
+          <div class="poll-count" style="color:#2b7333;" id="p1">0</div>
+          <div style="font-size:15px;color:var(--taupe);">Mati dulu, lalu berhasil lolos tipis</div>
+          <div style="font-size:12px;margin-top:8px;opacity:0.7;">(Klik buat hitung suara)</div>
+        </div>
+        <div class="card amber poll-card" data-poll="2">
+          <h3>Stres Pas Test Run</h3>
+          <div class="poll-count" style="color:#9c5b0c;" id="p2">0</div>
+          <div style="font-size:15px;color:var(--taupe);">Bikin sendiri, susah sendiri!</div>
+          <div style="font-size:12px;margin-top:8px;opacity:0.7;">(Klik buat hitung suara)</div>
+        </div>
+      </div>
+      <div class="callout"><strong>Tanya cepat ke kelas:</strong> Level tim mana yang paling bikin kesel tapi pengen coba lagi? Kenapa?</div>
+    </section>
+
+    <!-- SLIDE 2: INTERACTIVE SCORE SIMULATOR -->
+    <section class="slide">
+      <div class="tag teal">EVALUASI #1 &middot; SIMULATOR SKOR</div>
+      <h2>Kenapa Level Mustahil Malah Rugi Poin?</h2>
+      <div class="split">
+        <div class="sim-panel">
+          <div style="font-size:14px;color:var(--taupe);font-weight:bold;">SIMULASI POIN BUILDER (2 TIM LAWAN RAID)</div>
+          <div class="score-big" id="simScore">+100 pts</div>
+          <div class="bar-track"><div class="bar-fill" id="simBar" style="width:100%;"></div></div>
+          <div id="simBreakdown" style="font-size:15px;color:var(--cocoa);margin-bottom:12px;">1 Raid Gagal (+50) + Fair Bonus (+50)</div>
+
+          <div style="font-size:13px;font-weight:bold;color:var(--taupe);">PILIH SKENARIO:</div>
+          <div class="toggle-row" id="simBtns">
+            <button class="tab-btn amber" data-f="0" data-fair="1">Terlalu Gampang (0 gagal, 2 lolos)</button>
+            <button class="tab-btn green active" data-f="1" data-fair="1">Sweet Spot (1 gagal, 1 lolos)</button>
+            <button class="tab-btn coral" data-f="2" data-fair="0">Mustahil (2 gagal, 0 lolos)</button>
+          </div>
+        </div>
+        <div class="card-stack">
+          <div class="card good">
+            <h3>Pelajaran Utamanya</h3>
+            <ul>
+              <li><strong>Sweet Spot</strong> dapat poin setara level mustahil (+100), tapi pemain jauh lebih puas!</li>
+              <li>Kalau 3 tim raid: 2 gagal + 1 lolos = <strong>+150 pts</strong> (mengalahkan level mustahil).</li>
+            </ul>
+          </div>
+          <div class="card bad">
+            <h3>Hindari Spam</h3>
+            <ul>
+              <li>Bikin pemain mati karena salah timing, bukan karena nggak ada jalan!</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: LIVE COMBO SIMULATOR -->
+    <section class="slide">
+      <div class="tag">EVALUASI #2 &middot; LIVE DEMO COMBO</div>
+      <h2>3 Combo Trap Paling Efektif (Budget 12 Poin)</h2>
+      <div class="split">
+        <div class="canvas-frame">
+          <div class="live-badge"><span class="live-dot"></span> <span id="dComboBadge">COMBO 1: FREEZE &amp; SNIPE</span></div>
+          <canvas id="cvDebCombo" width="600" height="400"></canvas>
+        </div>
+        <div class="card-stack">
+          <div class="tab-row" id="dComboTabs">
+            <button class="tab-btn active teal" data-k="freeze">1. Freeze &amp; Snipe</button>
+            <button class="tab-btn amber" data-k="bait">2. Bait &amp; Punish</button>
+            <button class="tab-btn green" data-k="sweep">3. Sapu Bersih</button>
+          </div>
+          <div class="card teal" id="dComboCard">
+            <h3 id="dComboTitle">Breakpoint (2) + Turret (3)</h3>
+            <ul id="dComboList">
+              <li>Breakpoint bekukan bug 1 detik di jalur peluru.</li>
+              <li>Pemain wajib lompat melewati Breakpoint atau hitung jeda tembakan!</li>
+            </ul>
+          </div>
+          <div class="card amber">
+            <h3>Tips Ruang Napas</h3>
+            <ul>
+              <li>Sisakan <strong>1–2 petak kosong</strong> antar combo supaya tetap adil.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: LIVE STAGE 1-5 PREVIEW -->
+    <section class="slide">
+      <div class="tag teal">EVALUASI #3 &middot; SNEAK PEEK STAGE 2–5</div>
+      <h2>Panggung Makin Seru: Ada Bukit &amp; Trap Bawaan!</h2>
+      <div class="split">
+        <div class="canvas-frame">
+          <div class="live-badge"><span class="live-dot"></span> <span id="stageBadge">STAGE 3: HILLTOP</span></div>
+          <canvas id="cvStage" width="600" height="400"></canvas>
+        </div>
+        <div class="card-stack">
+          <div class="tab-row" id="stageTabs">
+            <button class="tab-btn" data-s="0">1. Meadow</button>
+            <button class="tab-btn" data-s="1">2. Steps</button>
+            <button class="tab-btn active amber" data-s="2">3. Hilltop</button>
+            <button class="tab-btn" data-s="3">4. Canyon</button>
+            <button class="tab-btn" data-s="4">5. Gauntlet</button>
+          </div>
+          <div class="card">
+            <h3>Aturan Terrain Baru</h3>
+            <ul>
+              <li>Bug nabrak tembok tinggi &rarr; <strong>otomatis putar balik</strong>.</li>
+              <li><em>Null Pit</em> hanya bisa dipasang di dasar lembah.</li>
+              <li>Pin merah = <strong>trap bawaan</strong> (nggak bisa dihapus!).</li>
+            </ul>
+          </div>
+          <div class="card bad">
+            <h3>Awas Auto-Trim!</h3>
+            <ul>
+              <li>Waktu habis tapi belum <strong>LOCK LEVEL</strong> &rarr; bot akan potong trap-mu!</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: STACK TRACE & FAIR PLAY -->
+    <section class="slide">
+      <div class="tag coral">EVALUASI #4 &middot; FEEDBACK &amp; FAIR PLAY</div>
+      <h2>Kematian yang Adil Bikin Pemain Belajar</h2>
+      <div class="grid-2">
+        <div class="card amber">
+          <h3>Fungsi Stack Trace Saat Mati</h3>
+          <div style="margin:8px 0 12px;">
+            <span class="code-pop">NullReferenceException</span>
+            <span class="code-pop">SegFault: core dumped</span>
+            <span class="code-pop">OutOfMemoryError</span>
+          </div>
+          <ul>
+            <li>Kasih tahu <strong>penyebab mati secara instan</strong>.</li>
+            <li>Pemain langsung paham apa yang harus diperbaiki di percobaan berikutnya.</li>
+          </ul>
+        </div>
+        <div class="card good">
+          <h3>2 Aturan Emas Fair Play</h3>
+          <ul>
+            <li><strong>Kosongkan Spawn (Kolom 0–1):</strong> Kasih 1 detik buat baca seluruh layar.</li>
+            <li><strong>Test Run Realistis:</strong> Bayangkan kamu baru pertama kali lihat level ini!</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout"><strong>Fun Fact:</strong> Di studio game beneran, tim <em>QA (Quality Assurance)</em> tugasnya persis kayak fase <strong>Test Run</strong> kalian!</div>
+    </section>
+
+    <!-- SLIDE 6: INTERACTIVE LAUNCH CHECKLIST -->
+    <section class="slide">
+      <div class="tag green">MISI RONDE 2 &amp; 3 &middot; KLIK UNTUK CENTANG!</div>
+      <h1>4 Cek Wajib Sebelum Tekan LOCK LEVEL</h1>
+      <ul class="checklist" id="checks">
+        <li><div class="chk-box"></div><div><strong>1. Ada Alurnya (Pacing)</strong>Pemanasan di awal, combo di tengah, klimaks di akhir.</div></li>
+        <li><div class="chk-box"></div><div><strong>2. Ada Ruang Napas</strong>Sisakan petak kosong biar pemain bisa baca pola.</div></li>
+        <li><div class="chk-box"></div><div><strong>3. Pakai Combo Pintar</strong>Minimal gabung 2 jenis trap berbeda (jangan spam!).</div></li>
+        <li><div class="chk-box"></div><div><strong>4. Wajib Dapat Fair Bonus</strong>Lolos Test Run dengan skill, bukan hoki!</div></li>
+      </ul>
+      <div class="ready-banner" id="readyBanner">Centang semua 4 poin di atas bareng kelas! (Reminder: 1 HP operator per tim saat Build)</div>
+    </section>
+  </div>
+
+  <div class="controls">
+    <div class="hint-key">Navigasi: &larr; / &rarr; atau Spasi</div>
+    <div class="dots" id="dots"></div>
+    <div class="btn-group">
+      <button class="nav" id="prev">&larr; Sebelumnya</button>
+      <button class="nav pri" id="next">Berikutnya &rarr;</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="bugs.js"></script>
+<script>
+  'use strict';
+  const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value });
+  function makeRng(s) {
+    return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const prevBtn = document.getElementById('prev');
+  const nextBtn = document.getElementById('next');
+  const dotsWrap = document.getElementById('dots');
+  const pbar = document.getElementById('pbar');
+  let idx = 0;
+
+  slides.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === 0 ? ' active' : '');
+    d.onclick = () => go(i);
+    dotsWrap.appendChild(d);
+  });
+
+  function go(n) {
+    idx = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    Array.from(dotsWrap.children).forEach((d, i) => d.classList.toggle('active', i === idx));
+    counter.textContent = `${idx + 1} / ${slides.length}`;
+    pbar.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    prevBtn.disabled = idx === 0;
+    nextBtn.textContent = idx === slides.length - 1 ? 'Lanjut Ronde 2!' : 'Berikutnya →';
+  }
+
+  prevBtn.onclick = () => go(idx - 1);
+  nextBtn.onclick = () => go(idx + 1);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' || e.key === 'PageDown') { e.preventDefault(); go(idx + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(idx - 1); }
+  });
+
+  // Slide 1 Poll
+  const polls = [0, 0, 0];
+  document.querySelectorAll('.poll-card').forEach(el => {
+    el.onclick = () => {
+      const i = Number(el.dataset.poll);
+      polls[i]++;
+      document.getElementById('p' + i).textContent = polls[i];
+    };
+  });
+
+  // Slide 2 Score Simulator
+  document.querySelectorAll('#simBtns .tab-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#simBtns .tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const f = Number(btn.dataset.f), fair = Number(btn.dataset.fair);
+      const total = f * 50 + fair * 50;
+      document.getElementById('simScore').textContent = `+${total} pts`;
+      document.getElementById('simBar').style.width = `${Math.max(12, total)}%`;
+      document.getElementById('simBreakdown').textContent = `${f} Raid Gagal (+${f * 50}) + Fair Bonus (+${fair * 50})`;
+    };
+  });
+
+  // Slide 3 Live Combo Demos
+  const combos = {
+    freeze: {
+      lv: [{ k: 'breakpoint', c: 4, r: 6 }, { k: 'turret', c: 9, r: 6 }],
+      badge: 'COMBO 1: FREEZE & SNIPE',
+      cls: 'card teal',
+      title: 'Breakpoint (2) + Turret (3)',
+      items: ['Breakpoint bekukan bug 1 detik di jalur peluru.', 'Pemain wajib lompat melewati Breakpoint atau hitung jeda tembakan!']
+    },
+    bait: {
+      lv: [{ k: 'firewall', c: 4, r: 6 }, { k: 'pit', c: 6, r: 6 }, { k: 'spike', c: 8, r: 6 }],
+      badge: 'COMBO 2: BAIT & PUNISH',
+      cls: 'card amber',
+      title: 'Firewall (2) + Null Pit (1) + Spike (1)',
+      items: ['Lompati api, lalu mendarat persis sebelum lubang.', 'Menguji kontrol jarak lompatan pemain!']
+    },
+    sweep: {
+      lv: [{ k: 'gc', c: 4, r: 6 }, { k: 'spike', c: 8, r: 6 }],
+      badge: 'COMBO 3: SAPU BERSIH',
+      cls: 'card good',
+      title: 'Garbage Collector (3) + Spike (1)',
+      items: ['GC terus menyapu jalur lantai bolak-balik.', 'Spike di ujung membatasi ruang lari pemain!']
+    }
+  };
+  let debComboRun = { lv: combos.freeze.lv, b: Bugs.newBug(), t: 0, m: { rand: makeRng(7) } };
+
+  document.querySelectorAll('#dComboTabs .tab-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#dComboTabs .tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const c = combos[btn.dataset.k];
+      debComboRun = { lv: c.lv, b: Bugs.newBug(), t: 0, m: { rand: makeRng(7) } };
+      document.getElementById('dComboBadge').textContent = c.badge;
+      document.getElementById('dComboCard').className = c.cls;
+      document.getElementById('dComboTitle').textContent = c.title;
+      document.getElementById('dComboList').innerHTML = c.items.map(x => `<li>${x}</li>`).join('');
+    };
+  });
+
+  // Slide 4 Stage Switcher
+  let stageIdx = 2;
+  let stageRun = { b: Bugs.newBug(), t: 0, m: { rand: makeRng(99) } };
+  document.querySelectorAll('#stageTabs .tab-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#stageTabs .tab-btn').forEach(b => b.classList.remove('active', 'amber'));
+      btn.classList.add('active', 'amber');
+      stageIdx = Number(btn.dataset.s);
+      stageRun = { b: Bugs.newBug(), t: 0, m: { rand: makeRng(99) } };
+      document.getElementById('stageBadge').textContent = `STAGE ${stageIdx + 1}: ${Bugs.STAGES[stageIdx].name.toUpperCase()}`;
+    };
+  });
+
+  // Slide 6 Checklist
+  const checkItems = Array.from(document.querySelectorAll('#checks li'));
+  checkItems.forEach(li => {
+    li.onclick = () => {
+      li.classList.toggle('checked');
+      li.querySelector('.chk-box').textContent = li.classList.contains('checked') ? '✓' : '';
+      const done = checkItems.every(x => x.classList.contains('checked'));
+      const banner = document.getElementById('readyBanner');
+      banner.classList.toggle('all-done', done);
+      banner.textContent = done
+        ? 'SEMUA SIAP! AYO MULAI RONDE 2 & BIKIN LEVEL TERBAIK KALIAN!'
+        : 'Centang semua 4 poin di atas bareng kelas! (Reminder: 1 HP operator per tim saat Build)';
+    };
+  });
+
+  const brandCtx = document.getElementById('brandGoal').getContext('2d');
+  let globalT = 0;
+
+  function drawSim(cvId, lv, run, sIdx) {
+    const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
+    Bugs.setStage(sIdx);
+    run.t += 1 / 60;
+    const tap = Bugs.botTick(lv, run.b, run.t, run.m, 0);
+    Bugs.step(lv, run.b, run.t, 1 / 60, tap);
+    if (run.b.cleared || run.t > 14) { run.b = Bugs.newBug(); run.t = 0; }
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    Bugs.drawLevel(ctx, lv, run.b, run.t, 0, 0, cv.width / 12, {});
+  }
+
+  function frame() {
+    globalT += 1 / 60;
+    brandCtx.clearRect(0, 0, 32, 32);
+    Bugs.figure(brandCtx, 'goal', 16, 28, 22, globalT * 2);
+
+    if (idx === 2) drawSim('cvDebCombo', debComboRun.lv, debComboRun, 0);
+    else if (idx === 3) drawSim('cvStage', [], stageRun, stageIdx);
+    requestAnimationFrame(frame);
+  }
+
+  go(0);
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

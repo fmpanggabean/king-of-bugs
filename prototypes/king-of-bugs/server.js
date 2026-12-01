@@ -7,7 +7,7 @@
 // Phones go up as POST /up and down as Server-Sent Events: fine on a LAN hotspot, no WebSocket lib.
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const PORT = Number(process.env.PORT) || 3000;
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/phone.html': 'phone.html', '/bugs.js': 'bugs.js', '/qr.js': 'qr.js', '/config.js': 'config.js' };
+const FILES = { '/': 'index.html', '/index.html': 'index.html', '/phone.html': 'phone.html', '/intro.html': 'intro.html', '/debrief.html': 'debrief.html', '/bugs.js': 'bugs.js', '/qr.js': 'qr.js', '/config.js': 'config.js' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 let host = null; const phones = new Map();
 
@@ -23,14 +23,14 @@ http.createServer((req, res) => {
     return fs.readFile(path.join(__dirname, f), (e, d) => { res.writeHead(e ? 404 : 200, { 'Content-Type': TYPES[path.extname(f)], 'Cache-Control': 'no-store' }); res.end(d); });
   }
   if (u.pathname === '/info') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ips: lan(), port: PORT })); }
-  if (u.pathname === '/host-events') { sse(res); host = res; req.on('close', () => { if (host === res) host = null; }); return; }
+  if (u.pathname === '/host-events') { sse(res); host = res; phones.forEach(r => send(r, { type: 'rejoin' })); req.on('close', () => { if (host === res) host = null; }); return; } // phones that joined while no host page was listening re-send their join
   if (u.pathname === '/events') {
     const cid = u.searchParams.get('cid'); if (!cid) { res.writeHead(400); return res.end(); }
     sse(res); phones.set(cid, res);
     req.on('close', () => { if (phones.get(cid) === res) { phones.delete(cid); if (host) send(host, { cid, type: 'left' }); } });
     return;
   }
-  if (req.method === 'POST' && u.pathname === '/up') return body(req, m => { if (m && host) send(host, m); res.writeHead(m ? 204 : 400); res.end(); });
+  if (req.method === 'POST' && u.pathname === '/up') return body(req, m => { if (m && host) send(host, m); res.writeHead(!m ? 400 : host ? 204 : 503); res.end(); });
   if (req.method === 'POST' && u.pathname === '/down') return body(req, list => {
     for (const { to, msg } of Array.isArray(list) ? list : []) {
       if (to === 'all') phones.forEach(r => send(r, msg)); else if (phones.has(to)) send(phones.get(to), msg);
