@@ -112,7 +112,9 @@ const sfx = {
 };
 
 // ---- Session: the roster survives a reset of the run; Reset Session clears it too ----------
-const TEAM_STYLE = [['Null Ninjas', '#2b99a3'], ['Race Condition', '#d6881a'], ['Stack Overflow', '#b35fb5'], ['Heisenbug', '#569c46'], ['Off By One', '#d95b6a']];
+const COLORS = ['#2b99a3', '#d6881a', '#b35fb5', '#569c46', '#d95b6a', '#4a7fc4', '#c4a42b', '#8a6a4a']; // one per player, cycling
+const bans = new Set(); // lower-case names the host kicked; cleared by Reset Session
+let kickArm = null;     // the lobby chip clicked once, waiting for the confirming second click
 const DEMO = [{ k: 'pit', c: 3, r: 6 }, { k: 'spike', c: 5, r: 6 }, { k: 'firewall', c: 7, r: 6 }, { k: 'turret', c: 10, r: 5 }];
 let roster = []; // {id, name, cid, human, bot, team, connected}
 let net = { on: false, url: '', ips: [], port: 0 };
@@ -153,14 +155,13 @@ function onPhone(m) {
   if (m.type === 'left') { if (p) { p.connected = false; stateMsg(); } return; }
   if (m.type === 'join') {
     const name = cleanName(m.name); if (!name) return;
+    if (bans.has(name.toLowerCase())) { outbox.push({ to: m.cid, msg: { type: 'kicked' } }); return; }
     p = roster.find(q => q.human && q.name.toLowerCase() === name.toLowerCase());
     if (p) { p.cid = m.cid; p.connected = true; } // rejoin with the same name
     else {
       p = { id: roster.length + 1, name, cid: m.cid, human: true, bot: false, team: -1, connected: true };
       roster.push(p); sfx.join();
-      if (state.phase !== 'lobby' && state.teams.length) { // a late join goes to the smallest team
-        p.team = state.teams.reduce((a, t) => (t.members.length < a.members.length ? t : a)).id; state.teams[p.team].members.push(p);
-      }
+      // a late join (after the lobby) just watches: every player already has their own level
     }
     stateMsg(); return;
   }
@@ -189,17 +190,22 @@ function startSession() {
   const humans = roster.filter(p => p.human && p.connected);
   S.solo = humans.length === 0;
   if (S.solo) roster.push({ id: roster.length + 1, name: 'You (laptop)', cid: null, human: true, bot: false, team: -1, connected: true, laptop: true });
-  const nTeams = roster.length >= tune.teams_big_at ? 5 : tune.teams_small;
-  let n = 0; while (roster.length < Math.max(tune.bot_seats, nTeams * 2)) roster.push({ id: roster.length + 1, name: 'Bot ' + (++n), cid: null, human: false, bot: true, team: -1, connected: true });
+  let n = 0; while (roster.length < tune.bot_seats) roster.push({ id: roster.length + 1, name: 'Bot ' + (++n), cid: null, human: false, bot: true, team: -1, connected: true });
   const order = roster.filter(p => p.human).sort(() => rng() - 0.5).concat(roster.filter(p => p.bot)); // humans spread first, bots fill
-  S.teams = [...Array(nTeams)].map((_, i) => ({ id: i, name: TEAM_STYLE[i][0], color: TEAM_STYLE[i][1], members: [], level: [], rev: 0, locked: false, how: '', readyAt: 0, tries: 0, raidsRun: 0, sc: { raid: 0, build: 0, fair: 0 }, fails: 0, cleared: 0 }));
   if (S.solo) { const you = order.findIndex(p => p.laptop); order.unshift(...order.splice(you, 1)); }
-  order.forEach((p, i) => { p.team = i % nTeams; S.teams[p.team].members.push(p); });
-  S.teams.forEach(t => { // a team with no human on a phone builds itself
+  S.teams = order.map((p, i) => ({ id: i, name: p.name, color: COLORS[i % COLORS.length], members: [p], level: [], rev: 0, locked: false, how: '', readyAt: 0, tries: 0, raidsRun: 0, sc: { raid: 0, build: 0, fair: 0 }, fails: 0, cleared: 0 }));
+  order.forEach((p, i) => { p.team = i; });
+  S.teams.forEach(t => { // bots (and the laptop player) get a level built for them
     t.auto = !t.members.some(p => p.human && p.cid);
     t.readyAt = tune.bot_build_min + rng() * (tune.bot_build_max - tune.bot_build_min);
   });
   setPhase('build');
+}
+function kick(p) { bans.add(p.name.toLowerCase()); if (p.cid) outbox.push({ to: p.cid, msg: { type: 'kicked' } }); roster = roster.filter(q => q !== p); stateMsg(); }
+function lobbyClick(c) { // click a name chip twice to kick it
+  const col = Math.floor((c.x - 36) / 146), row = Math.floor((c.y - 322) / 33), i = row * 4 + col, p = roster[i];
+  const hit = col >= 0 && col < 4 && row >= 0 && (c.x - 36) - col * 146 <= 136 && (c.y - 322) - row * 33 <= 28 && p && i < (roster.length > 40 ? 39 : 40);
+  if (hit && kickArm === p) { kick(p); kickArm = null; } else kickArm = hit ? p : null;
 }
 function botLevel() { // random traps spaced out; the solver decides whether it is playable
   const lv = [], cols = [2, 3, 4, 5, 6, 7, 8, 9, 10].sort(() => rng() - 0.5); let spent = 0;
@@ -267,7 +273,7 @@ function skip() { // Skip: drop the current thing and move on
 }
 function hostReset() {
   outbox = []; roster.forEach(p => tell(p, { type: 'reset' })); flush();
-  roster = []; const d = state; reset(); sfx.phase(); void d;
+  bans.clear(); roster = []; const d = state; reset(); sfx.phase(); void d;
 }
 
 // ---- Drawing helpers ----------------------------------------------------------------------
@@ -463,6 +469,7 @@ const scenes = {
       for (const c of clicks) {
         if (c.y > 674 && c.y < 712) { const b = BTN.find(b => c.x > b.x && c.x < b.x + b.w); if (b) act = b.id; }
         else if (S.raid && S.raid.rep.laptop) S.tapQ = true; // a click on the stage jumps in stand-alone play
+        else if (S.phase === 'lobby') lobbyClick(c);
       }
       clicks.length = 0;
       if (act === 'next') next(); else if (act === 'skip') skip();
@@ -514,7 +521,7 @@ function raidUpdate(dt) {
   r.t += dt;
   // who taps: a phone student, the laptop keyboard (solo mode), or a bot with a little wobble
   let tap = false;
-  if (r.rep.bot || (!r.rep.cid && !r.rep.laptop)) tap = Bugs.botTick(r.level, r.b, r.t, r.m, tune.bot_noise);
+  if (r.rep.bot || (!r.rep.laptop && !(r.rep.cid && r.rep.connected))) tap = Bugs.botTick(r.level, r.b, r.t, r.m, tune.bot_noise);
   else if (r.rep.laptop) { tap = pressed('Space') || S.tapQ; S.tapQ = false; } // the keyboard, or a click on the stage
   else { tap = S.tapQ; S.tapQ = false; }
   const ev = Bugs.step(r.level, r.b, r.t, dt, tap);
@@ -549,25 +556,27 @@ function drawLobby() {
   drawQR(30, 84, 580);
   P.leaf(ctx, 46, 296, 18, -0.35, '#6bc474');
   text('PLAYERS  ' + roster.length, 66, 296, 23, PAL.cocoa, 'left', FONT, 'bold');
+  text('click a name twice to kick it', 600, 298, 14, PAL.taupe, 'right', FONT, 'bold');
   const MAXSHOWN = 40, more = Math.max(0, roster.length - MAXSHOWN);
   if (more) { const i = MAXSHOWN - 1, x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
     P.card(ctx, x, y, 136, 28, { fill: '#fff4cc', stroke: '#e5a632', r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
     text('+' + (more + 1) + ' more', x + 68, y + 14, 14, '#9e5d0c', 'center', FONT, 'bold'); }
   roster.slice(0, more ? MAXSHOWN - 1 : MAXSHOWN).forEach((p, i) => {
     const x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
-    P.card(ctx, x, y, 136, 28, { fill: PAL.sticker, stroke: p.connected ? '#7bc47f' : PAL.border, r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
+    const armed = kickArm === p;
+    P.card(ctx, x, y, 136, 28, { fill: armed ? '#ffd9d9' : PAL.sticker, stroke: armed ? '#cc4654' : p.connected ? '#7bc47f' : PAL.border, r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
     ctx.save();
     ctx.fillStyle = p.connected ? '#56b870' : '#bfb09c';
     ctx.beginPath(); ctx.arc(x + 12, y + 14, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    text(p.name, x + 76, y + 14, 14, PAL.cocoa, 'center', FONT, 'bold');
+    text(armed ? 'kick? click again' : p.name, x + 76, y + 14, armed ? 12 : 14, armed ? '#cc4654' : PAL.cocoa, 'center', FONT, 'bold');
   });
   if (!roster.length) {
     P.card(ctx, 74, 348, 492, 64, { fill: PAL.ivory, stroke: PAL.border, r: 14, shadow: 3, stitch: true });
-    text(net.on ? 'waiting for phones...' : 'press Enter to play alone with bots', 320, 380, 20, PAL.taupe, 'center', FONT, 'bold');
+    text(net.on ? 'waiting for phones...' : 'press Enter to play alone against bots', 320, 380, 20, PAL.taupe, 'center', FONT, 'bold');
   }
   P.pill(ctx, 640 + 312 - 280, 554, 560, 38, '#fff4cc', '#e5a632', 2.5);
-  text('Host: press Enter to split teams and start BUILD', 640 + 312, 574, 19, '#9e5d0c', 'center', FONT, 'bold');
+  text('Host: press Enter to start BUILD (bots fill up to ' + tune.bot_seats + ' players)', 640 + 312, 574, 19, '#9e5d0c', 'center', FONT, 'bold');
   text('Build a level with 12 trap points. Others raid it.', 640 + 312, 648, 17, PAL.taupe, 'center', FONT, 'bold');
   const ns = Bugs.STAGES.length;
   P.pill(ctx, 640 + 312 - 230, 598, 460, 32, '#e3f5e0', '#63b469', 2.5);
@@ -575,45 +584,40 @@ function drawLobby() {
 }
 function drawBuild() {
   const S = state; header(mmss(tune.build_time - S.phaseT));
-  const n = S.teams.length, cw = 232, gap = 12, x0 = (W - n * cw - (n - 1) * gap) / 2;
-  S.teams.forEach((t, i) => {
-    const x = x0 + i * (cw + gap), y = 90;
-    P.card(ctx, x, y, cw, 540, { fill: PAL.ivory, stroke: t.color, r: 18, shadow: 6, stitch: false, lineWidth: 3 });
-    // colored team header banner strip at top
-    ctx.save();
-    P.roundPath(ctx, x + 4, y + 4, cw - 8, 44, 13);
-    ctx.fillStyle = t.color; ctx.fill();
-    ctx.restore();
-    text(t.name, x + cw / 2, y + 26, 20, '#fffdf6', 'center', FONT, 'bold');
-    text(t.members.length + ' players' + (t.auto ? ' (bot-built)' : ''), x + cw / 2, y + 61, 14, PAL.taupe, 'center', FONT, 'bold');
-
-    const lv = t.locked || !t.auto ? t.level : [];
-    // recessed cream frame around mini level
-    P.card(ctx, x + 5, y + 73, 12 * 18 + 6, 8 * 18 + 6, { fill: PAL.parchment, stroke: PAL.border, r: 8, shadow: 0, stitch: false, lineWidth: 2, grain: false });
-    Bugs.drawLevel(ctx, lv, null, S.t, x + 8, y + 76, 18, { mini: true });
-    const spent = Bugs.cost(lv);
-    text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 17, PAL.cocoa, 'center', FONT, 'bold');
-    // rounded recessed kraft budget bar
-    P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, cw - 28, 12, 6);
-    ctx.fillStyle = '#e7dac2'; ctx.fill();
-    const bw = (cw - 28) * Math.min(1, spent / tune.budget);
-    if (bw > 0) {
-      P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, Math.max(10, bw), 12, 6);
-      ctx.fillStyle = t.color; ctx.fill();
-    }
-    // pill status stamp
-    P.pill(ctx, x + 28, y + 76 + 8 * 18 + 63, cw - 56, 30, t.locked ? '#e3f5e0' : '#fff3cc', t.locked ? '#63b469' : '#e5a632', 2);
-    text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 18, t.locked ? '#3e8a47' : '#b57114', 'center', FONT, 'bold');
-    text(t.locked ? t.how : 'clear a test run, then lock it', x + cw / 2, y + 76 + 8 * 18 + 106, 12.5, PAL.taupe, 'center', FONT, 'bold');
-    const ROWS = 9, rest = Math.max(0, t.members.length - ROWS); // 9 name rows fit; past that the last row counts the rest
-    t.members.slice(0, rest ? ROWS - 1 : ROWS).concat(rest ? [{ name: '+' + (rest + 1) + ' more', bot: true }] : []).forEach((m, k) => {
-      const my = y + 76 + 8 * 18 + 132 + k * 22;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(212, 190, 155, 0.45)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + 20, my + 10); ctx.lineTo(x + cw - 20, my + 10); ctx.stroke();
-      ctx.restore();
-      text(m.name, x + cw / 2, my, 15, m.bot ? PAL.taupe : PAL.cocoa, 'center', FONT, 'bold');
+  const n = S.teams.length, MAX = 40, more = Math.max(0, n - MAX), shown = more ? S.teams.slice(0, MAX - 1) : S.teams;
+  if (n <= 5) { // few players: big cards with a readable level
+    const cw = 232, gap = 12, x0 = (W - n * cw - (n - 1) * gap) / 2;
+    S.teams.forEach((t, i) => {
+      const x = x0 + i * (cw + gap), y = 90;
+      P.card(ctx, x, y, cw, 430, { fill: PAL.ivory, stroke: t.color, r: 18, shadow: 6, stitch: false, lineWidth: 3 });
+      ctx.save(); P.roundPath(ctx, x + 4, y + 4, cw - 8, 44, 13); ctx.fillStyle = t.color; ctx.fill(); ctx.restore();
+      text(t.name, x + cw / 2, y + 26, 20, '#fffdf6', 'center', FONT, 'bold');
+      text(t.auto ? '(bot-built)' : 'on a phone', x + cw / 2, y + 61, 14, PAL.taupe, 'center', FONT, 'bold');
+      const lv = t.locked || !t.auto ? t.level : [];
+      P.card(ctx, x + 5, y + 73, 12 * 18 + 6, 8 * 18 + 6, { fill: PAL.parchment, stroke: PAL.border, r: 8, shadow: 0, stitch: false, lineWidth: 2, grain: false });
+      Bugs.drawLevel(ctx, lv, null, S.t, x + 8, y + 76, 18, { mini: true });
+      const spent = Bugs.cost(lv);
+      text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 17, PAL.cocoa, 'center', FONT, 'bold');
+      P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, cw - 28, 12, 6); ctx.fillStyle = '#e7dac2'; ctx.fill();
+      const bw = (cw - 28) * Math.min(1, spent / tune.budget);
+      if (bw > 0) { P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, Math.max(10, bw), 12, 6); ctx.fillStyle = t.color; ctx.fill(); }
+      P.pill(ctx, x + 28, y + 76 + 8 * 18 + 63, cw - 56, 30, t.locked ? '#e3f5e0' : '#fff3cc', t.locked ? '#63b469' : '#e5a632', 2);
+      text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 18, t.locked ? '#3e8a47' : '#b57114', 'center', FONT, 'bold');
+      text(t.locked ? t.how : 'clear a test run, then lock it', x + cw / 2, y + 76 + 8 * 18 + 106, 12.5, PAL.taupe, 'center', FONT, 'bold');
     });
+    return;
+  }
+  // many players: a grid of small tiles, 8 across, up to 5 rows (40); past that the last tile counts the rest
+  const cw = 148, ch = 108, gx = 8, cols = 8, x0 = (W - cols * cw - (cols - 1) * gx) / 2;
+  shown.concat(more ? [{ more: more + 1 }] : []).forEach((t, i) => {
+    const x = x0 + (i % cols) * (cw + gx), y = 90 + Math.floor(i / cols) * ch;
+    if (t.more) { P.card(ctx, x, y + 4, cw, ch - 8, { fill: '#fff4cc', stroke: '#e5a632', r: 12, shadow: 3, stitch: false, lineWidth: 2.5 }); text('+' + t.more + ' more', x + cw / 2, y + ch / 2, 18, '#9e5d0c', 'center', FONT, 'bold'); return; }
+    P.card(ctx, x, y + 2, cw, ch - 6, { fill: PAL.ivory, stroke: t.color, r: 12, shadow: 3, stitch: false, lineWidth: 2.5 });
+    ctx.save(); P.roundPath(ctx, x + 3, y + 5, cw - 6, 22, 9); ctx.fillStyle = t.color; ctx.fill(); ctx.restore();
+    text(t.name, x + cw / 2, y + 17, 14, '#fffdf6', 'center', FONT, 'bold');
+    P.card(ctx, x + 24, y + 29, 100, 66, { fill: PAL.parchment, stroke: PAL.border, r: 6, shadow: 0, stitch: false, lineWidth: 1.5, grain: false });
+    Bugs.drawLevel(ctx, t.locked || !t.auto ? t.level : [], null, S.t, x + 26, y + 30, 8, { mini: true });
+    text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 101, 12, t.locked ? '#3e8a47' : '#b57114', 'center', FONT, 'bold');
   });
 }
 function drawRaid() {
