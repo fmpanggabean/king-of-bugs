@@ -10,11 +10,9 @@ window.CONFIG = {
   build_time: { value: 360, min: 20, max: 600, step: 10 },     // seconds of the build phase (PRD: 6 min)
   raid_time: { value: 45, min: 10, max: 120, step: 5 },        // seconds per raid attempt
   raid_gap: { value: 3, min: 1, max: 8, step: 1 },             // seconds of intro and of result card
-  raids_per_level: { value: 2, min: 1, max: 4, step: 1 },      // teams that try each level
+  raids_per_level: { value: 1, min: 1, max: 4, step: 1 },      // teams that try each level
   budget: { value: 12, min: 4, max: 24, step: 1 },             // trap points per team
-  teams_small: { value: 4, min: 2, max: 5, step: 1 },          // teams when fewer than teams_big_at players
-  teams_big_at: { value: 24, min: 8, max: 40, step: 1 },       // players from which there are 5 teams
-  bot_seats: { value: 8, min: 4, max: 20, step: 1 },           // bots fill up to this many players
+  bot_seats: { value: 4, min: 2, max: 20, step: 1 },           // every session has at least this many players; bots fill the gap
   // -- scoring
   clear_bonus: { value: 100, min: 0, max: 300, step: 10 },     // points to a raider that clears
   time_bonus: { value: 2, min: 0, max: 5, step: 0.5 },         // points per second left on a clear
