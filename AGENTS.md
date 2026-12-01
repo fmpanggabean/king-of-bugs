@@ -8,15 +8,15 @@ This repository enforces **Git Flow**. Every agent MUST follow these branch and 
 
 ### Branch Structure
 
-- **`master`** — Production / release branch only.
+- **`master`** — Production / release branch only (**locked on GitHub: PR merge only, no direct push, no force-push**).
   - **NEVER** commit directly to `master`.
-  - **NEVER** push direct commits to `master`.
-  - Updated **only** by merging `release/*` or `hotfix/*` branches (`git merge --no-ff`) and tagging releases (`vX.Y.Z`).
-- **`develop`** — Main integration branch for upcoming releases.
-  - **NEVER** commit directly to `develop`.
-  - Updated **only** by merging `feature/*`, `release/*`, or `hotfix/*` branches (`git merge --no-ff`).
-- **`feature/<short-kebab-name>`** — Branched from `develop` for all new features, enhancements, refactors, docs, and non-urgent bug fixes.
-  - Merge back into `develop` with `--no-ff` when complete, then delete the feature branch.
+  - **NEVER** push directly to `master`.
+  - Updated **only** via Pull Request from `release/*` or `hotfix/*` (`gh pr merge --merge`) and tagged (`vX.Y.Z`).
+- **`develop`** — Main integration branch for upcoming releases (**locked on GitHub: PR merge only, no direct push, no force-push**).
+  - **NEVER** commit or push directly to `develop`.
+  - Updated **only** via Pull Request from `feature/*`, `chore/*`, `release/*`, or `hotfix/*`.
+- **`feature/<short-kebab-name>` / `chore/<short-kebab-name>`** — Branched from `develop` for all new features, enhancements, refactors, docs, chores, and non-urgent bug fixes.
+  - Push the branch, open a PR targeting `develop`, merge via PR (`gh pr merge --merge --delete-branch`), then sync local `develop`.
 - **`release/<version>`** — Branched from `develop` when preparing a release (e.g. `release/1.2.0`).
   - Only release prep, version bumps, and release bug fixes are allowed.
   - Merge into **both** `master` (tag `v<version>`) and `develop` with `--no-ff`, then delete the release branch.
@@ -30,4 +30,4 @@ This repository enforces **Git Flow**. Every agent MUST follow these branch and 
 3. **Commit format**: Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `style:`).
 4. **Never force-push** `master` or `develop` unless explicitly instructed by the user.
 5. **Never commit** temporary/local artifacts (e.g. `tmp-chrome-*`, local logs, `.env`).
-6. When asked to "commit and push" completed feature work, commit on `feature/<name>`, merge into `develop` with `--no-ff`, and push `develop` (and delete the merged local `feature/<name>` branch, or push `feature/<name>` if a PR is requested).
+6. When asked to "commit and push" completed work, commit on `feature/<name>` or `chore/<name>`, push that branch, and open/merge a Pull Request into `develop` (`gh pr create --base develop` / `gh pr merge --merge --delete-branch`). Never push directly to `develop` or `master`.
