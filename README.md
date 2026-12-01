@@ -63,8 +63,8 @@ Lalu buka `http://localhost:3000/` di browser laptop (atau jalankan [`prototypes
 
 Repositori ini memberlakukan **Git Flow** secara ketat untuk **semua agent dan model AI** (Antigravity/agy, Claude Code, Codex, Gemini, dll.). Aturan lengkap tertulis di [`AGENTS.md`](AGENTS.md) dan direferensikan oleh [`CLAUDE.md`](CLAUDE.md).
 
-- **`master`** — Branch rilis/produksi. **DILARANG** commit atau push langsung ke `master`. Hanya diperbarui lewat merge `--no-ff` dari `release/*` atau `hotfix/*` disertai tag (`vX.Y.Z`).
-- **`develop`** — Branch integrasi utama. **DILARANG** commit langsung ke `develop`. Hanya diperbarui lewat merge `--no-ff` dari `feature/*`, `chore/*`, `release/*`, atau `hotfix/*`.
+- **`master`** — Branch rilis/produksi (**terkunci di GitHub: wajib via PR, dilarang direct push**). Hanya diperbarui lewat Pull Request dari `release/*` atau `hotfix/*` disertai tag (`vX.Y.Z`).
+- **`develop`** — Branch integrasi utama (**terkunci di GitHub: wajib via PR, dilarang direct push**). Hanya diperbarui lewat Pull Request dari `feature/*`, `chore/*`, `release/*`, atau `hotfix/*`.
 - **`feature/<nama-kebab>` / `chore/<nama-kebab>`** — Dibuat dari `develop` untuk fitur baru, perbaikan non-darurat, refactor, atau dokumentasi. Setelah selesai, merge ke `develop` dengan `--no-ff` lalu hapus branch kerjanya.
 - **`release/<versi>`** — Dibuat dari `develop` untuk persiapan rilis; setelah siap, merge `--no-ff` ke `master` (beri tag) dan `develop`.
 - **`hotfix/<nama-kebab>`** — Dibuat dari `master` untuk perbaikan produksi darurat; merge `--no-ff` ke `master` (beri tag) dan `develop`.
@@ -94,10 +94,10 @@ Repositori ini memberlakukan **Git Flow** secara ketat untuk **semua agent dan m
    ```
 4. **Cek Kebersihan Working Tree (`git status`):**
    - Pastikan tidak ada artefak sementara atau lokal yang ikut ter-stage (misalnya `tmp-chrome-*`, log lokal, atau file `.env`).
-5. **Merge dengan `--no-ff` & Rapikan Branch:**
+5. **Push Branch & Merge via Pull Request:**
    ```bash
-   git checkout develop
-   git merge --no-ff <nama-branch>
-   git branch -d <nama-branch>
-   git push origin develop
+   git push -u origin <nama-branch>
+   gh pr create --base develop --fill
+   gh pr merge --merge --delete-branch
+   git checkout develop && git pull origin develop
    ```
