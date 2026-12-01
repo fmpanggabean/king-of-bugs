@@ -1,0 +1,159 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-11-30 17:09:16"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/raid-a.png"
+    item: "Look: 2D side view, one screen per level on a 12x8 tile grid. A dark \"code editor\" backdrop with neon syntax-colour accents (cyan, amber, magenta). The bug is a chunky beetle with a glow, the Release Build is a gold package box, and each trap has its own drawn shape. Signature detail: a small \"stack trace\" line pops up on every death. Every figure drawn, no emoji, no plain circles. *(guessed)*"
+  - id: L2
+    result: pass
+    evidence: "index.html:216"
+    item: "References: King of Thieves (build a level, others raid it, the loop); Mario Maker (build, then prove it clearable). *(inferred (strong))*"
+  - id: L3
+    result: pass
+    evidence: "evidence/raid-a.png"
+    item: "View: 2D · Camera: static, the full grid fits the screen"
+  - id: F1
+    result: fail
+    why: missing
+    evidence: "index.html:290"
+    item: "Lobby: QR code, name entry, auto-split into 4 to 5 teams, rejoin by the same name"
+  - id: F2
+    result: not_run
+    mark: not assessed
+    why: "built, but no check plays a phone page"
+    evidence: "phone.html:135"
+    item: "Build phase: phone grid editor, 6 traps with prices, budget, Test run, lock after validation"
+  - id: F3
+    result: not_run
+    mark: not assessed
+    why: "host side shown in raid-a.png (timer, respawn, intro); TAP from a phone and Hint were never run"
+    evidence: "index.html:373"
+    item: "Raid phase: level on the projector, TAP to jump from the phone, auto-walk, 45 s timer, respawn on death, Hint button"
+  - id: F4
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "The 6 traps: Debugger Turret 3, Firewall 2, Breakpoint 2, Garbage Collector 3, Null Pit 1, Unit Test Spike 1"
+  - id: F5
+    result: not_run
+    mark: not assessed
+    why: "scoring and board are in the code, no shot of the board"
+    evidence: "index.html:466"
+    item: "Scoring and leaderboard: raider, builder and Fair Level points"
+  - id: F6
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Host controls: Start, Next, Skip, Reset session, phase timers (3 / 6 / 8 / 3 min)"
+  - id: F7
+    result: not_run
+    mark: not assessed
+    why: "sound effects are in code, nobody can hear them in this check"
+    evidence: "index.html:94"
+    item: "Basic SFX only"
+  - id: S1
+    result: not_run
+    mark: not assessed
+    why: "teams are made (play.png); rejoin by name was never run"
+    evidence: "index.html:184"
+    item: "Teams and rejoin · in the slice *(guessed)*"
+  - id: S2
+    result: pass
+    evidence: "index.html:216"
+    item: "Level validation · in the slice *(guessed)*"
+  - id: S3
+    result: not_run
+    mark: not assessed
+    why: "hint relay is built, a phone never pressed it"
+    evidence: "index.html:149"
+    item: "Hint cheering · thin stand-in *(guessed)*"
+  - id: S4
+    result: not_run
+    mark: not assessed
+    why: "the demo level runs in the lobby and on the title, not shot"
+    evidence: "index.html:403"
+    item: "Demo level · in the slice *(guessed)*"
+  - id: M1
+    result: fail
+    why: missing
+    evidence: "index.html:290"
+    item: "Lobby on the projector with a QR code and a growing name list."
+  - id: M2
+    result: not_run
+    mark: not assessed
+    why: "needs a real phone"
+    evidence: "index.html:149"
+    item: "A student scans, types a name and is auto-assigned to a team."
+  - id: M3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "The host presses Start."
+  - id: M4
+    result: not_run
+    mark: not assessed
+    why: "needs a real phone"
+    evidence: "phone.html:135"
+    item: "The phone shows a 12x8 grid, a budget of points and six trap buttons."
+  - id: M5
+    result: not_run
+    mark: not assessed
+    why: "needs a real phone"
+    evidence: "phone.html:135"
+    item: "They tap a trap, tap a tile and see the budget drop."
+  - id: M6
+    result: not_run
+    mark: not assessed
+    why: "needs a real phone"
+    evidence: "phone.html:135"
+    item: "Hook payoff: they press \"Test run\", watch their own bug walk into their own trap, and learn the loop by doing."
+  - id: C1
+    result: pass
+    evidence: "evidence/raid-a.png"
+    item: "Trouble arrives at the first raid: levels are built to hurt, and the 45-second timer keeps running after each death."
+  - id: C2
+    result: pass
+    evidence: "bugs.js:96"
+    item: "A death restarts from Start and costs time only."
+  - id: C3
+    result: pass
+    evidence: "index.html:239"
+    item: "Builders score when raiders fail, but a level nobody beats loses the Fair Level bonus, so teams balance cruelty against fairness."
+  - id: C4
+    result: fail
+    why: missing
+    item: "Later raids hit harder levels as teams learn."
+measures:
+  - id: step-time
+    value: 396.300
+    unit: ms
+    by: browser
+    detail: "mean 0.257 ms, slowest 396.300 ms, 1662 steps"

@@ -1,0 +1,303 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: Do 10 to 40 students stay hooked through build, raid and results in 20 minutes? -->
+<!-- Date: 2026-11-30 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>King of Bugs - phone</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  html, body {
+    margin: 0; min-height: 100%;
+    background-color: #efe5cf;
+    background-image:
+      radial-gradient(rgba(168, 138, 102, 0.14) 1.5px, transparent 1.5px),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.06'/%3E%3C/svg%3E");
+    background-size: 22px 22px, 140px 140px;
+    color: #4a3728;
+    font: 16px 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Trebuchet MS', ui-rounded, system-ui, sans-serif;
+    user-select: none;
+  }
+  body { padding: 12px; max-width: 520px; margin: 0 auto; }
+  h1 {
+    display: inline-flex; align-items: center; gap: 8px;
+    font: bold 21px 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Trebuchet MS', ui-rounded, system-ui, sans-serif;
+    color: #2e8575;
+    background: #fffaf0;
+    border: 2.5px solid #fffdf6;
+    border-radius: 999px;
+    padding: 7px 18px 7px 14px;
+    margin: 2px 0 12px;
+    box-shadow: 0 3px 0 #d4be9b, 0 5px 12px rgba(76, 54, 34, 0.15);
+  }
+  h1::before {
+    content: "";
+    width: 22px; height: 22px; flex: 0 0 auto;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3C7 3 4 7 4 12c0 4 3 7 7 7.5 3.5 0 6.5-2.5 7-6l-4-1.5 4.2-1.8C18.5 6.2 15.8 3 12 3z' fill='%236bc474' stroke='%23fffdf6' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 19l-2 3' stroke='%2353995b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  }
+  .mono { font-family: 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Trebuchet MS', ui-rounded, system-ui, sans-serif; }
+  .view { display: none; } .view.on { display: block; }
+  input {
+    width: 100%;
+    font: bold 21px 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Trebuchet MS', ui-rounded, system-ui, sans-serif;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 3px solid #63b5a7;
+    background: #fffdf8;
+    color: #4a3728;
+    box-shadow: inset 0 2px 4px rgba(76, 54, 34, 0.10), 0 3px 0 #d4be9b;
+    outline: none;
+  }
+  input::placeholder { color: #a7947e; }
+  button {
+    font: bold 16px 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Trebuchet MS', ui-rounded, system-ui, sans-serif;
+    padding: 13px 12px;
+    border-radius: 16px;
+    border: 3px solid #fffdf6;
+    background: #f5e8cf;
+    color: #4a3728;
+    width: 100%;
+    box-shadow: 0 4px 0 #c9b28f, 0 6px 12px rgba(76, 54, 34, 0.16);
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+    cursor: pointer;
+  }
+  button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 #c9b28f, 0 3px 6px rgba(76, 54, 34, 0.14); }
+  button.pri {
+    border-color: #fffdf6;
+    background: #6bc47e;
+    color: #fffdf6;
+    box-shadow: 0 4px 0 #489659, 0 6px 12px rgba(76, 54, 34, 0.18);
+  }
+  button.pri:active:not(:disabled) { box-shadow: 0 2px 0 #489659, 0 3px 6px rgba(76, 54, 34, 0.15); }
+  button.warn {
+    border-color: #fffdf6;
+    background: #e67378;
+    color: #fffdf6;
+    box-shadow: 0 4px 0 #bd4e54, 0 6px 12px rgba(76, 54, 34, 0.18);
+  }
+  button.warn:active:not(:disabled) { box-shadow: 0 2px 0 #bd4e54, 0 3px 6px rgba(76, 54, 34, 0.15); }
+  button:disabled {
+    background: #e4d8c2;
+    color: #9b8871;
+    border-color: #f6efe0;
+    box-shadow: 0 2px 0 #cbbba0;
+    cursor: default;
+  }
+  .row { display: flex; gap: 10px; margin: 10px 0; } .row > * { flex: 1; }
+  .card {
+    background: #fffaf0;
+    border: 2.5px solid #d9c5a3;
+    border-radius: 18px;
+    padding: 14px;
+    margin: 10px 0;
+    box-shadow: inset 0 0 0 4px #fffaf0, inset 0 0 0 5.5px rgba(212, 190, 155, 0.45), 0 4px 0 #d4be9b, 0 8px 16px rgba(76, 54, 34, 0.13);
+  }
+  canvas#ed {
+    width: 100%; display: block;
+    border-radius: 14px;
+    border: 4px solid #fffdf6;
+    box-shadow: 0 4px 0 #d4be9b, 0 7px 14px rgba(76, 54, 34, 0.16);
+  }
+  .traps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+  .traps button {
+    padding: 7px 4px;
+    font-size: 12px;
+    line-height: 1.25;
+    background: #fffaf0;
+    border: 3px solid #fffdf6;
+    border-radius: 14px;
+    color: #4a3728;
+    box-shadow: 0 3px 0 #d4be9b, 0 5px 10px rgba(76, 54, 34, 0.12);
+  }
+  .traps button.sel {
+    border-color: #e5a632;
+    background: #fff0bd;
+    box-shadow: 0 3px 0 #c78b1f, 0 6px 12px rgba(76, 54, 34, 0.18);
+  }
+  .traps canvas { width: 54px; height: 44px; display: block; margin: 0 auto 3px; border-radius: 8px; }
+  #tap {
+    width: 100%; height: 62vh; font-size: 40px;
+    border: 5px solid #fffdf6;
+    background: #6bc47e;
+    color: #fffdf6;
+    border-radius: 26px;
+    box-shadow: 0 8px 0 #469457, 0 14px 24px rgba(76, 54, 34, 0.22);
+    touch-action: none;
+  }
+  #tap:active { transform: translateY(4px); box-shadow: 0 4px 0 #469457, 0 8px 14px rgba(76, 54, 34, 0.18); }
+  #hint {
+    width: 100%; height: 40vh; font-size: 32px;
+    border: 5px solid #fffdf6;
+    background: #f6c95b;
+    color: #593914;
+    border-radius: 26px;
+    box-shadow: 0 8px 0 #c9962b, 0 14px 24px rgba(76, 54, 34, 0.22);
+  }
+  #hint:active { transform: translateY(4px); box-shadow: 0 4px 0 #c9962b, 0 8px 14px rgba(76, 54, 34, 0.18); }
+  .big { font: bold 28px 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Trebuchet MS', ui-rounded, system-ui, sans-serif; }
+  .dim { color: #7d6a56; } .good { color: #3c8c48; } .bad { color: #cc4654; }
+</style>
+</head>
+<body>
+<h1>KING OF BUGS</h1>
+
+<div id="join" class="view on">
+  <div class="card">Type your name to join the session.</div>
+  <input id="nm" maxlength="14" placeholder="your name" autocomplete="off">
+  <div class="row"><button class="pri" id="go">JOIN</button></div>
+  <div id="jmsg" class="dim mono"></div>
+</div>
+
+<div id="wait" class="view">
+  <div class="card"><div class="big" id="wname"></div><div class="dim">Connected. Waiting for the host to start. Teams are made when the host presses Start.</div></div>
+</div>
+
+<div id="build" class="view">
+  <div class="card"><div class="big mono" id="tname"></div><div class="dim mono" id="tmem"></div>
+    <div class="row"><div class="mono" id="bud"></div><div class="mono" id="btime" style="text-align:right"></div></div></div>
+  <canvas id="ed"></canvas>
+  <div class="traps" id="traps"></div>
+  <div class="row"><button id="test" class="pri">TEST RUN</button><button id="clr" class="warn">CLEAR ALL</button></div>
+  <div class="row"><button id="lock" disabled>LOCK LEVEL (clear a test run first)</button></div>
+  <div id="bmsg" class="mono dim">Tap a trap, then a tile. Tap a placed trap to remove it. Test-run it to clear it, then lock it.</div>
+</div>
+
+<div id="raid" class="view">
+  <div class="card"><div class="big mono" id="rwho"></div><div class="mono dim" id="rinfo"></div></div>
+  <button id="tap" class="" style="display:none">TAP = JUMP (Space)</button>
+  <button id="hint" style="display:none">HINT! (H)</button>
+  <div id="rmsg" class="mono dim"></div>
+</div>
+
+<div id="board" class="view">
+  <div class="card"><div class="big mono" id="brank"></div><div class="mono" id="bscore"></div></div>
+  <div class="card mono" id="brows"></div>
+  <div class="dim mono">QA finds the bug before the player does. Level design makes the fun fair.</div>
+</div>
+
+<script src="config.js"></script>
+<script src="bugs.js"></script>
+<script>
+'use strict';
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value });
+const $ = id => document.getElementById(id);
+const cid = localStorage.kob_cid || (localStorage.kob_cid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''));
+let S = null, level = [], rev = 0, sel = 'pit', mode = 'edit', deadline = 0, tmsg = '';
+
+function up(m) { fetch('/up', { method: 'POST', body: JSON.stringify({ cid, ...m }), keepalive: true }).then(r => { if (r.status === 503) $('jmsg').textContent = 'host screen not open yet, it will connect by itself'; }).catch(() => {}); }
+function view(id) { document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id)); }
+function join(name) { localStorage.kob_name = name; up({ type: 'join', name }); }
+$('go').onclick = () => { const n = $('nm').value.trim(); if (n) join(n); else $('jmsg').textContent = 'type a name first'; };
+$('nm').value = localStorage.kob_name || '';
+
+// ---- Connection: reconnects by itself and rejoins with the same name -------------------------
+const es = new EventSource('/events?cid=' + cid);
+es.onopen = () => { if (localStorage.kob_name) join(localStorage.kob_name); };
+es.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.type === 'rejoin') { if (localStorage.kob_name) join(localStorage.kob_name); return; }
+  if (m.type === 'reset') { S = null; level = []; rev = 0; mode = 'edit'; view('join'); if (localStorage.kob_name) join(localStorage.kob_name); return; } // host page was refreshed: rejoin by name
+  if (m.type === 'kicked') { S = null; delete localStorage.kob_name; $('nm').value = ''; $('jmsg').textContent = 'The host removed that name. Pick a different one.'; view('join'); return; }
+  if (m.type === 'snap') { Bugs.setStage(m.stage | 0); S = m; deadline = Date.now() + m.left * 1000; render(); }
+};
+es.onerror = () => { $('jmsg').textContent = 'connection lost, retrying...'; };
+
+// ---- Trap buttons ----------------------------------------------------------------------------
+Bugs.ORDER.forEach(k => {
+  const b = document.createElement('button'), c = document.createElement('canvas');
+  c.width = 108; c.height = 88; b.appendChild(c);
+  const g = c.getContext('2d'); g.fillStyle = '#d8f0ec'; g.fillRect(0, 0, 108, 76); g.fillStyle = '#7ac576'; g.fillRect(0, 76, 108, 12); Bugs.figure(g, k, 54, 76, 56, 0);
+  b.append(Bugs.KINDS[k].name + ' ' + Bugs.KINDS[k].cost); b.onclick = () => { sel = k; drawTraps(); };
+  b.dataset.k = k; $('traps').appendChild(b);
+});
+function drawTraps() { [...$('traps').children].forEach(b => b.classList.toggle('sel', b.dataset.k === sel)); }
+
+// ---- Editor canvas ---------------------------------------------------------------------------
+const ed = $('ed'), ectx = ed.getContext('2d');
+function sizeEd() { const w = Math.min(500, innerWidth - 20), r = devicePixelRatio || 1; ed.width = Math.round(w * r); ed.height = Math.round(w * 8 / 12 * r); ed.style.height = (w * 8 / 12) + 'px'; ectx.setTransform(r, 0, 0, r, 0, 0); return w; }
+let testBug = null, testT = 0, lastF = 0;
+function drawEd() {
+  const w = sizeEd(), ts = w / 12;
+  Bugs.drawLevel(ectx, level, mode === 'test' ? testBug : null, mode === 'test' ? testT : 0, 0, 0, ts, {});
+  if (S && S.team && S.team.locked) { ectx.fillStyle = 'rgba(242, 232, 210, 0.72)'; ectx.fillRect(0, 0, w, w * 8 / 12); Bugs.Paper.pill(ectx, w / 2 - 74, w / 3 - 22, 148, 44, '#e3f5e0', '#63b469', 3); ectx.fillStyle = '#3e8a47'; ectx.font = 'bold 20px ' + Bugs.MONO; ectx.textAlign = 'center'; ectx.textBaseline = 'middle'; ectx.fillText('LOCKED', w / 2, w / 3); }
+}
+function loop(now) {
+  if (mode === 'test') {
+    const dt = Math.min(0.05, (now - lastF) / 1000); lastF = now; let acc = dt;
+    while (acc > 1e-9 && !testBug.cleared) { const h = Math.min(acc, 1 / 60); const ev = Bugs.step(level, testBug, testT, h, tapQ); tapQ = false; testT += h; acc -= h; }
+    if (testBug.cleared) { mode = 'edit'; proved = JSON.stringify(level); updLock(); $('bmsg').textContent = 'Test cleared! Keep editing, or press LOCK LEVEL when you are done.'; $('bmsg').className = 'mono good'; }
+  }
+  if ($('build').classList.contains('on')) drawEd();
+  requestAnimationFrame(loop);
+}
+let tapQ = false;
+ed.addEventListener('pointerdown', e => {
+  if (!S || !S.team || S.team.locked) return;
+  if (mode === 'test') { tapQ = true; e.preventDefault(); return; }
+  const r = ed.getBoundingClientRect(), c = Math.floor((e.clientX - r.left) / r.width * 12), row = Math.floor((e.clientY - r.top) / r.height * 8);
+  const tr = Bugs.isGround(sel) ? Bugs.GROUND : row, ex = level.findIndex(it => it.c === c && it.r === tr);
+  if (ex >= 0) level.splice(ex, 1);
+  else {
+    const next = Bugs.clean(level.concat({ k: sel, c, r: tr }), S.budget);
+    if (next.length === level.length) { $('bmsg').textContent = Bugs.isFixed(c, tr) ? 'That one is pre-installed. It stays.' : Bugs.cost(level) + Bugs.KINDS[sel].cost > S.budget ? 'Not enough budget.' : 'Cannot place there.'; $('bmsg').className = 'mono bad'; return; }
+    level = next;
+  }
+  $('bmsg').className = 'mono dim'; $('bmsg').textContent = 'Tap a trap, then a tile. Test-run it to clear it, then lock it.';
+  up({ type: 'edit', level }); updBudget();
+});
+$('test').onclick = () => { if (S.team.locked) return; mode = 'test'; testBug = Bugs.newBug(); testT = 0; lastF = performance.now(); $('bmsg').className = 'mono'; $('bmsg').textContent = 'TEST: tap the level to jump. Reach the gold box!'; };
+$('clr').onclick = () => { if (S.team.locked) return; level = []; mode = 'edit'; up({ type: 'edit', level }); updBudget(); };
+// A cleared test run only proves the level can be beaten; locking is the team's own decision.
+// Any edit after the proof un-proves it, so what gets locked is always what was cleared.
+let proved = '';
+function updLock() {
+  const ok = proved === JSON.stringify(level), b = $('lock');
+  b.disabled = !ok; b.className = ok ? 'pri' : ''; b.textContent = ok ? 'LOCK LEVEL (done designing)' : 'LOCK LEVEL (clear a test run first)';
+}
+$('lock').onclick = () => { if (proved === JSON.stringify(level) && !S.team.locked) { up({ type: 'cleared', level }); $('bmsg').className = 'mono good'; $('bmsg').textContent = 'Level locked. Wait for the raid.'; } };
+function updBudget() { $('bud').textContent = 'budget ' + (S.budget - Bugs.cost(level)) + ' / ' + S.budget + ' left'; updLock(); }
+
+// ---- Raid buttons: pointerdown so the tap leaves the phone at once ----------------------------
+$('tap').addEventListener('pointerdown', e => { e.preventDefault(); up({ type: 'tap' }); if (navigator.vibrate) navigator.vibrate(15); });
+$('hint').addEventListener('pointerdown', e => { e.preventDefault(); up({ type: 'hint' }); });
+// PC/laptop players: Space/Up = jump (raid or test run), H = hint.
+addEventListener('keydown', e => {
+  if (e.repeat || e.target.tagName === 'INPUT') return;
+  const jump = e.code === 'Space' || e.code === 'ArrowUp';
+  if (jump && $('raid').classList.contains('on') && $('tap').style.display !== 'none') { e.preventDefault(); up({ type: 'tap' }); }
+  else if (jump && mode === 'test') { e.preventDefault(); tapQ = true; }
+  else if (e.code === 'KeyH' && $('hint').style.display !== 'none') up({ type: 'hint' });
+});
+
+function render() {
+  if (!S) return;
+  if (S.phase === 'lobby' || !S.team && S.phase !== 'board') { $('wname').textContent = S.name; return view('wait'); }
+  if (S.phase === 'build') {
+    view('build'); $('tname').textContent = S.team.name; $('tname').style.color = S.team.color; $('tmem').textContent = 'your level';
+    if (S.team.rev > rev || S.team.locked) { level = S.team.level.slice(); rev = S.team.rev; }
+    if (S.team.locked) { mode = 'edit'; $('bmsg').className = 'mono good'; $('bmsg').textContent = 'LOCKED. Wait for the raid phase.'; }
+    updBudget(); drawTraps(); return;
+  }
+  if (S.phase === 'raid' && S.raid) {
+    view('raid'); const r = S.raid;
+    $('rwho').textContent = r.raider + ' raids ' + r.owner;
+    $('rinfo').textContent = 'raid ' + r.n + ' of ' + r.of + '  |  deaths ' + r.deaths;
+    $('tap').style.display = r.rep && r.stage !== 'result' ? 'block' : 'none';
+    $('hint').style.display = !r.rep && r.mine && r.stage !== 'result' ? 'block' : 'none';
+    $('rmsg').textContent = r.rep ? (r.stage === 'intro' ? 'You are up! Get ready...' : 'Your bug walks by itself. Tap to jump.') : r.mine ? 'Your teammate is playing. Press HINT to cheer!' : 'Watching the big screen.';
+    return;
+  }
+  if (S.phase === 'board' && S.board) {
+    view('board'); $('brank').textContent = S.board.rank ? 'Your team: #' + S.board.rank : 'Final';
+    $('bscore').textContent = S.board.mine != null ? S.board.mine + ' points' : '';
+    $('brows').innerHTML = S.board.rows.map((x, i) => '#' + (i + 1) + ' ' + x[0] + ' ... ' + x[1]).join('<br>'); return;
+  }
+  view('wait'); $('wname').textContent = S.name;
+}
+setInterval(() => { if (S && S.phase === 'build') $('btime').textContent = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) + 's'; }, 250);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

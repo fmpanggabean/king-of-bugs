@@ -7,7 +7,7 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 
 - **Engine**: [CHOOSE: Web / Godot 4 / Unity / Unreal Engine 5]
 - **Language**: [CHOOSE: TypeScript / GDScript / C# / C++ / Blueprint]
-- **Version Control**: Git with trunk-based development
+- **Version Control**: Git with Git Flow (mandatory — see `@AGENTS.md`)
 - **Build System**: [SPECIFY after choosing engine]
 - **Asset Pipeline**: [SPECIFY after choosing engine]
 

@@ -1,0 +1,772 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: Do 10 to 40 students stay hooked through build, raid and results in 20 minutes? -->
+<!-- Date: 2026-11-30 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King of Bugs</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #d9c3a3; overflow: hidden; }
+  body { font-variant-numeric: tabular-nums; }
+  canvas { display: block; margin: 0 auto; box-shadow: 0 10px 30px rgba(74, 52, 32, 0.25); border-radius: 8px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script src="config.js"></script>
+<script src="bugs.js"></script>
+<script src="qr.js"></script>
+<script>
+'use strict';
+// The host screen (the laptop on the projector). It owns all session state; phones are controllers.
+// With no server (opened as a file) it runs alone: bots fill the seats and the keyboard plays.
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const STEP = 1 / 60;
+const W = 1280, H = 720;
+const PIXEL = false;
+const FONT = Bugs.MONO;
+const MONO = Bugs.MONO;
+const TITLE = 'King of Bugs';
+const CONTROLS = ['Enter: start / next step', 'Space (or click): jump when it is your turn', 'S: skip   R twice: reset session', 'P: pause   M: mute'];
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
+const CHEAP = params.get('render') === 'cheap';
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = [];
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+function fit() {
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
+  const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
+}
+addEventListener('resize', fit); fit();
+function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
+function text(s, x, y, size, c, align = 'center', font = FONT, weight = '') {
+  ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${font}`; ctx.textAlign = align;
+  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+function box(x, y, w, h, fill, stroke) {
+  ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); }
+}
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code);
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+const clicks = [];
+canvas.addEventListener('pointerdown', e => {
+  startAudio();
+  const r = canvas.getBoundingClientRect();
+  clicks.push({ x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H });
+});
+addEventListener('blur', () => down.clear());
+
+// ---- Audio: started on first input, mute on M --------------------------------------------
+let audio = null, muted = false;
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)();
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted));
+function tone(freq, dur, type = 'square', vol = 0.3) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  jump: () => tone(520, 0.08, 'square', 0.15), die: () => { tone(160, 0.25, 'sawtooth', 0.25); },
+  clear: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.25), i * 90)),
+  join: () => tone(880, 0.07, 'triangle', 0.2), hint: () => tone(1200, 0.05, 'sine', 0.1), freeze: () => tone(300, 0.2, 'triangle', 0.2),
+  phase: () => { tone(440, 0.12, 'triangle', 0.25); setTimeout(() => tone(660, 0.18, 'triangle', 0.25), 120); },
+};
+
+// ---- Session: the roster survives a reset of the run; Reset Session clears it too ----------
+const COLORS = ['#2b99a3', '#d6881a', '#b35fb5', '#569c46', '#d95b6a', '#4a7fc4', '#c4a42b', '#8a6a4a']; // one per player, cycling
+const bans = new Set(); // lower-case names the host kicked; cleared by Reset Session
+let kickArm = null;     // the lobby chip clicked once, waiting for the confirming second click
+const DEMO = [{ k: 'pit', c: 3, r: 6 }, { k: 'spike', c: 5, r: 6 }, { k: 'firewall', c: 7, r: 6 }, { k: 'turret', c: 10, r: 5 }];
+let roster = []; // {id, name, cid, human, bot, team, connected}
+let net = { on: false, url: '', ips: [], port: 0 };
+let scene, state;
+let outbox = [];
+let resetArm = 0; // seconds left to confirm Reset with a second R
+
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  state = {
+    t: 0, stage: 0, score: 0, gained: '', phase: 'lobby', phaseT: 0, teams: [], raids: [], ri: -1, raid: null, solo: false,
+    demo: { b: Bugs.newBug(), t: 0, m: { rand: rng } }, queue: [], pushT: 0, dirty: true, cheers: 0, pops: [], tapQ: false, board: null,
+  };
+  roster.forEach(p => { p.team = -1; });
+  roster = roster.filter(p => !p.bot);
+  Bugs.setStage(0); // the lobby demo always runs on the meadow
+}
+const stateMsg = () => { state.dirty = true; };
+
+// ---- Network: phones talk to the small server, which relays to this page ------------------
+function netInit() {
+  if (location.protocol !== 'http:') return; // opened as a file: stand-alone
+  fetch('/info').then(r => r.json()).then(info => {
+    net = { on: true, ips: info.ips, port: info.port, url: 'http://' + (info.ips[0] || location.hostname) + ':' + info.port + '/phone.html' };
+    const es = new EventSource('/host-events');
+    es.onmessage = e => onPhone(JSON.parse(e.data));
+  }).catch(() => {});
+}
+function tell(p, msg) { if (net.on && p.cid && p.connected) outbox.push({ to: p.cid, msg }); }
+function flush() {
+  if (!outbox.length) return;
+  const b = JSON.stringify(outbox); outbox = [];
+  fetch('/down', { method: 'POST', body: b }).catch(() => {});
+}
+const cleanName = s => String(s || '').replace(/[^\w .\-]/g, '').trim().slice(0, 14);
+function onPhone(m) {
+  let p = roster.find(q => q.cid === m.cid);
+  if (m.type === 'left') { if (p) { p.connected = false; stateMsg(); } return; }
+  if (m.type === 'join') {
+    const name = cleanName(m.name); if (!name) return;
+    if (bans.has(name.toLowerCase())) { outbox.push({ to: m.cid, msg: { type: 'kicked' } }); return; }
+    p = roster.find(q => q.human && q.name.toLowerCase() === name.toLowerCase());
+    if (p) { p.cid = m.cid; p.connected = true; } // rejoin with the same name
+    else {
+      p = { id: roster.length + 1, name, cid: m.cid, human: true, bot: false, team: -1, connected: true };
+      roster.push(p); sfx.join();
+      // a late join (after the lobby) just watches: every player already has their own level
+    }
+    stateMsg(); return;
+  }
+  if (!p) { outbox.push({ to: m.cid, msg: { type: 'reset' } }); return; } // an old session's phone
+  const team = state.teams[p.team];
+  if (m.type === 'edit' && state.phase === 'build' && team && !team.locked) { team.level = Bugs.clean(m.level, tune.budget); team.rev++; stateMsg(); }
+  else if (m.type === 'cleared' && state.phase === 'build' && team && !team.locked) { team.level = Bugs.clean(m.level, tune.budget); team.rev++; team.locked = true; team.how = 'cleared by a teammate'; sfx.phase(); stateMsg(); }
+  else if (m.type === 'tap' && state.raid && state.raid.stage === 'run' && state.raid.rep === p) state.tapQ = true;
+  else if (m.type === 'hint' && state.raid && state.raid.stage === 'run' && state.raid.rep !== p) { state.cheers++; state.pops.push({ x: 0.5 + rng() * 11, t: 0, txt: p.name }); sfx.hint(); }
+}
+function snapFor(p) {
+  const S = state, team = S.teams[p.team], r = S.raid;
+  const msg = { type: 'snap', stage: S.stage, phase: S.phase, name: p.name, left: Math.ceil(S.phase === 'build' ? tune.build_time - S.phaseT : 0), budget: tune.budget };
+  if (team) msg.team = { id: team.id, name: team.name, color: team.color, level: team.level, rev: team.rev, locked: team.locked, members: team.members.map(m => m.name) };
+  if (r && S.phase === 'raid') msg.raid = { stage: r.stage, rep: r.rep === p, raider: S.teams[r.raider].name, owner: S.teams[r.owner].name, left: Math.ceil(tune.raid_time - r.t), deaths: r.b.deaths, mine: r.raider === p.team, n: S.ri + 1, of: S.raids.length };
+  if (S.phase === 'board' && S.board) msg.board = { rank: S.board.findIndex(x => x.id === p.team) + 1, rows: S.board.slice(0, 5).map(x => [x.name, x.total]), mine: (S.board.find(x => x.id === p.team) || {}).total };
+  return msg;
+}
+function pushAll() { roster.forEach(p => { if (p.human && p.connected && p.cid) tell(p, snapFor(p)); }); }
+
+// ---- Phases ------------------------------------------------------------------------------
+function setPhase(ph) { state.phase = ph; state.phaseT = 0; sfx.phase(); stateMsg(); }
+function startSession() {
+  const S = state;
+  Bugs.setStage(S.stage);
+  const humans = roster.filter(p => p.human && p.connected);
+  S.solo = humans.length === 0;
+  if (S.solo) roster.push({ id: roster.length + 1, name: 'You (laptop)', cid: null, human: true, bot: false, team: -1, connected: true, laptop: true });
+  let n = 0; while (roster.length < tune.bot_seats) roster.push({ id: roster.length + 1, name: 'Bot ' + (++n), cid: null, human: false, bot: true, team: -1, connected: true });
+  const order = roster.filter(p => p.human).sort(() => rng() - 0.5).concat(roster.filter(p => p.bot)); // humans spread first, bots fill
+  if (S.solo) { const you = order.findIndex(p => p.laptop); order.unshift(...order.splice(you, 1)); }
+  S.teams = order.map((p, i) => ({ id: i, name: p.name, color: COLORS[i % COLORS.length], members: [p], level: [], rev: 0, locked: false, how: '', readyAt: 0, tries: 0, raidsRun: 0, sc: { raid: 0, build: 0, fair: 0 }, fails: 0, cleared: 0 }));
+  order.forEach((p, i) => { p.team = i; });
+  S.teams.forEach(t => { // bots (and the laptop player) get a level built for them
+    t.auto = !t.members.some(p => p.human && p.cid);
+    t.readyAt = tune.bot_build_min + rng() * (tune.bot_build_max - tune.bot_build_min);
+  });
+  setPhase('build');
+}
+function kick(p) { bans.add(p.name.toLowerCase()); if (p.cid) outbox.push({ to: p.cid, msg: { type: 'kicked' } }); roster = roster.filter(q => q !== p); stateMsg(); }
+function lobbyClick(c) { // click a name chip twice to kick it
+  const col = Math.floor((c.x - 36) / 146), row = Math.floor((c.y - 322) / 33), i = row * 4 + col, p = roster[i];
+  const hit = col >= 0 && col < 4 && row >= 0 && (c.x - 36) - col * 146 <= 136 && (c.y - 322) - row * 33 <= 28 && p && i < (roster.length > 40 ? 39 : 40);
+  if (hit && kickArm === p) { kick(p); kickArm = null; } else kickArm = hit ? p : null;
+}
+function botLevel() { // random traps spaced out; the solver decides whether it is playable
+  const lv = [], cols = [2, 3, 4, 5, 6, 7, 8, 9, 10].sort(() => rng() - 0.5); let spent = 0;
+  const kinds = ['pit', 'spike', 'firewall', 'breakpoint', 'gc', 'turret', 'pit', 'spike', 'turret'];
+  for (const c of cols) {
+    if (spent >= tune.budget - 1) break;
+    const k = kinds[Math.floor(rng() * kinds.length)];
+    const r = k === 'turret' ? 4 + Math.floor(rng() * 3) : 6;
+    if (lv.some(it => Math.abs(it.c - c) < (k === 'gc' || it.k === 'gc' ? 4 : 2) && Bugs.isGround(it.k) && Bugs.isGround(k))) continue;
+    if (spent + Bugs.KINDS[k].cost > tune.budget) continue;
+    spent += Bugs.KINDS[k].cost; lv.push({ k, c, r });
+  }
+  return Bugs.clean(lv, tune.budget);
+}
+function trySolve(level) { return Bugs.solve(level, tune.raid_time * 0.9).ok; }
+function lockTeam(t, why) { t.locked = true; t.how = why; stateMsg(); }
+function endBuild() { // every unlocked team is checked by the solver; an impossible level is trimmed
+  state.teams.forEach(t => {
+    if (t.locked) return;
+    t.level = Bugs.clean(t.level, tune.budget);
+    let how = 'auto-checked by a bot';
+    while (!trySolve(t.level) && t.level.length) { t.level.sort((a, b) => Bugs.KINDS[a.k].cost - Bugs.KINDS[b.k].cost); t.level.pop(); how = 'trimmed: it was impossible'; }
+    t.rev++; lockTeam(t, how);
+  });
+  const n = state.teams.length, per = Math.min(tune.raids_per_level, n - 1);
+  state.raids = [];
+  for (let j = 1; j <= per; j++) for (let i = 0; i < n; i++) state.raids.push({ owner: i, raider: (i + j) % n, res: null });
+  state.ri = -1; nextRaid();
+}
+function nextRaid() {
+  const S = state; S.ri++;
+  if (S.ri >= S.raids.length) return endRaids();
+  const r = S.raids[S.ri], rt = S.teams[r.raider];
+  const humans = rt.members.filter(p => p.human && (p.laptop || p.connected));
+  const pool = humans.length ? humans : rt.members; // a team of phones sends a student; else a bot plays
+  const rep = pool[rt.raidsRun++ % pool.length];
+  S.raid = { ...r, idx: S.ri, stage: 'intro', t: 0, stageT: 0, b: Bugs.newBug(), m: { rand: rng }, rep, level: S.teams[r.owner].level, res: null };
+  S.cheers = 0; S.pops = []; S.tapQ = false; setPhase('raid');
+}
+function finishRaid(cleared) {
+  const S = state, r = S.raid, owner = S.teams[r.owner], raider = S.teams[r.raider];
+  r.stage = 'result'; r.stageT = 0; r.cleared = cleared;
+  S.raids[S.ri].res = cleared ? 'cleared' : 'failed';
+  if (cleared === 'skip') { S.raids[S.ri].res = 'skipped'; r.gain = 0; }
+  else if (cleared) {
+    r.gain = Math.round(tune.clear_bonus + (tune.raid_time - r.t) * tune.time_bonus); raider.sc.raid += r.gain;
+    if (!owner.cleared++) owner.sc.fair += tune.fair_bonus; sfx.clear();
+  } else { owner.sc.build += tune.builder_bonus; owner.fails++; r.gain = 0; sfx.die(); }
+  stateMsg();
+}
+function endRaids() {
+  const rows = state.teams.map(t => ({ id: t.id, name: t.name, color: t.color, raid: t.sc.raid, build: t.sc.build, fair: t.sc.fair, total: t.sc.raid + t.sc.build + t.sc.fair }));
+  state.board = rows.sort((a, b) => b.total - a.total); state.raid = null; setPhase('board'); sfx.clear();
+}
+function next() { // Next: lobby to build, build to raids, then the next raid; the board needs Reset
+  const S = state;
+  if (S.phase === 'lobby') startSession();
+  else if (S.phase === 'build') endBuild();
+  else if (S.phase === 'raid') { if (S.raid.stage === 'result') nextRaid(); else if (S.raid.stage === 'intro') S.raid.stage = 'run'; else finishRaid(false); }
+}
+function skip() { // Skip: drop the current thing and move on
+  const S = state;
+  if (S.phase === 'build') endBuild();
+  else if (S.phase === 'raid') { if (S.raid.stage === 'result') nextRaid(); else { finishRaid('skip'); nextRaid(); } }
+}
+function hostReset() {
+  outbox = []; roster.forEach(p => tell(p, { type: 'reset' })); flush();
+  bans.clear(); roster = []; const d = state; reset(); sfx.phase(); void d;
+}
+
+// ---- Drawing helpers ----------------------------------------------------------------------
+const P = Bugs.Paper, PAL = P.PAL;
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const PHASE_NAME = { lobby: 'LOBBY', build: 'BUILD', raid: 'RAID', board: 'LEADERBOARD' };
+function paperBg() {
+  clear(PAL.cream);
+  P.fillGrain(ctx, 0, 0, W, H, 1);
+  // subtle layered pastel hills at bottom for cozy Animal Crossing desk backdrop
+  ctx.save();
+  ctx.fillStyle = 'rgba(188, 226, 179, 0.35)';
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.25, H - 150, W * 0.55, H - 85); ctx.quadraticCurveTo(W * 0.85, H - 155, W, H - 70); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(152, 207, 141, 0.28)';
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.2, H - 75, W * 0.48, H - 120); ctx.quadraticCurveTo(W * 0.78, H - 55, W, H - 110); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  P.leaf(ctx, 32, 622, 24, -0.45, '#89cf8a');
+  P.leaf(ctx, W - 34, 626, 26, 0.4, '#7ac576');
+  ctx.restore();
+}
+function stickerText(s, x, y, size, fill, rim = PAL.sticker, rimW = 8, align = 'center', font = FONT, weight = 'bold') {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.shadowColor = PAL.shadow; ctx.shadowOffsetX = 1.5; ctx.shadowOffsetY = 3; ctx.shadowBlur = 4;
+  ctx.strokeStyle = rim; ctx.lineWidth = rimW; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeText(s, x, y);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = fill;
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
+function header(right) {
+  P.tornStrip(ctx, 0, 0, W, 64, { fill: PAL.ivory, bottom: true, step: 16, amp: 2.2, seed: 3, shadow: 4 });
+  P.leaf(ctx, 38, 32, 21, -0.35, '#6bc474');
+  stickerText('KING OF BUGS', 64, 33, 28, PAL.teal, PAL.sticker, 5, 'left', FONT, 'bold');
+  const ph = PHASE_NAME[state.phase];
+  P.pill(ctx, 294, 15, 194, 34, '#e4f2e1', '#8bc988', 2);
+  text(ph, 391, 32, 18, '#3a7a42', 'center', FONT, 'bold');
+  if (right) {
+    const pw = Math.max(136, right.length * 19 + 34);
+    P.pill(ctx, W - 26 - pw, 12, pw, 40, '#fff4cc', '#e5a632', 2.5);
+    text(right, W - 26 - pw / 2, 33, 25, '#a86512', 'center', FONT, 'bold');
+  }
+}
+const BTN = [{ id: 'next', label: 'NEXT  [Enter]', x: 28, w: 230 }, { id: 'skip', label: 'SKIP  [S]', x: 274, w: 190 }, { id: 'reset', label: 'RESET SESSION  [R R]', x: 480, w: 300 }];
+function footer() {
+  P.tornStrip(ctx, 0, 662, W, 58, { fill: '#e8d7bc', top: true, step: 16, amp: 2.2, seed: 29, shadow: -3, shadowY: -2.5 });
+  BTN.forEach(b => {
+    const armed = b.id === 'reset' && resetArm > 0;
+    const fill = armed ? PAL.coral : b.id === 'next' ? '#6bc47e' : b.id === 'skip' ? '#f8dea0' : '#f6ece0';
+    const stroke = armed ? '#fffdf6' : PAL.sticker;
+    const ink = (armed || b.id === 'next') ? '#fffdf6' : '#5a3f22';
+    ctx.save();
+    ctx.shadowColor = PAL.shadow; ctx.shadowOffsetX = 1; ctx.shadowOffsetY = 3.5; ctx.shadowBlur = 5;
+    P.roundPath(ctx, b.x, 674, b.w, 38, 12);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.restore();
+    text(armed ? 'PRESS AGAIN TO RESET' : b.label, b.x + b.w / 2, 693, 16, ink, 'center', FONT, 'bold');
+  });
+  const left = state.phase === 'lobby' ? (net.on ? 'phones: ' + roster.filter(p => p.connected).length : 'stand-alone: bots fill the seats') : '';
+  text(left, W - 28, 693, 18, '#6e5842', 'right', FONT, 'bold');
+}
+let qrFor = '', qrM = null;
+function drawQR(x, y, w) { // the join link as a QR code to scan from the projector, with the typed link beside it
+  const side = 180;
+  if (net.on && qrFor !== net.url) { qrFor = net.url; qrM = typeof QR === 'undefined' ? null : QR.encode(net.url); } // no QR when qr.js did not load: the typed link stays
+  // polaroid cream cardstock mat behind QR
+  P.card(ctx, x - 8, y - 8, side + 16, side + 16, { fill: PAL.ivory, stroke: PAL.border, r: 14, shadow: 5, stitch: false });
+  if (net.on && qrM) QR.draw(ctx, qrM, x, y, side);
+  else {
+    ctx.save();
+    P.roundPath(ctx, x + 6, y + 6, side - 12, side - 12, 10);
+    ctx.fillStyle = PAL.parchment; ctx.fill();
+    ctx.strokeStyle = PAL.border; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    P.leaf(ctx, x + side / 2, y + side / 2, 42, -0.25, '#89cf8a');
+    ctx.restore();
+  }
+  P.washiTape(ctx, x + side / 2, y - 8, 64, 16, -0.05, '#a8dec5');
+  const tx = x + side + 20, tw = w - side - 20;
+  P.card(ctx, tx, y - 8, tw, side + 16, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 5, stitch: true, tape: '#f7d683', tapeW: 72, tapeAngle: 0.04 });
+  if (!net.on) {
+    text('Offline demo', tx + tw / 2, y + 58, 24, PAL.cocoa, 'center', FONT, 'bold');
+    text('node server.js to let phones join', tx + tw / 2, y + 100, 15, PAL.amberInk, 'center', FONT, 'bold');
+    return;
+  }
+  text('SCAN TO JOIN', tx + tw / 2, y + 28, 22, PAL.teal, 'center', FONT, 'bold');
+  text('or open (same hotspot):', tx + tw / 2, y + 58, 15, PAL.taupe, 'center', FONT, 'bold');
+  const u = net.url.replace('http://', '').split('/');
+  text(u[0], tx + tw / 2, y + 94, 27, '#b86d14', 'center', FONT, 'bold');
+  text('/' + u.slice(1).join('/'), tx + tw / 2, y + 126, 21, '#b86d14', 'center', FONT, 'bold');
+  if (net.ips.length > 1) text('not loading? try ' + net.ips.slice(1).join(' or '), tx + tw / 2, y + 158, 13, PAL.taupe, 'center', FONT, 'bold'); // the laptop may have several adapters
+}
+function popLine(x, y, msg, a) {
+  ctx.save();
+  ctx.globalAlpha = a;
+  const pw = Math.min(720, Math.max(220, msg.length * 11 + 26));
+  ctx.shadowColor = PAL.shadow; ctx.shadowOffsetY = 2; ctx.shadowBlur = 4;
+  P.roundPath(ctx, x - 8, y - 14, pw, 28, 10);
+  ctx.fillStyle = '#fff0ee'; ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = '#e07680'; ctx.lineWidth = 2; ctx.stroke();
+  text(msg, x + 4, y, 17, '#b83a47', 'left', FONT, 'bold');
+  ctx.restore();
+}
+
+// ---- Scenes ---------------------------------------------------------------------------
+const scenes = {
+  figures: {
+    update(dt) { state.t += dt; },
+    draw() {
+      paperBg();
+      P.pill(ctx, W / 2 - 140, 16, 280, 44, PAL.ivory, PAL.border, 4);
+      P.leaf(ctx, W / 2 - 96, 38, 18, -0.35, '#6bc474');
+      text('Figures', W / 2 + 8, 38, 28, PAL.teal, 'center', FONT, 'bold');
+      P.leaf(ctx, W / 2 + 96, 38, 18, 0.35, '#6bc474');
+      const list = [['bug', 'Bug'], ['goal', 'Release Build'], ['turret', 'Debugger Turret'], ['bullet', 'Bullet'], ['firewall', 'Firewall'], ['breakpoint', 'Breakpoint'], ['gc', 'Garbage Collector'], ['pit', 'Null Pit'], ['spike', 'Unit Test Spike']];
+      const tapes = ['#a8dec5', '#f7d683', '#f5b5b8', '#b7d7f0', '#d7c2eb'];
+      list.forEach(([k, n], i) => {
+        const cx = 140 + (i % 5) * 250, base = (i < 5 ? 250 : 520);
+        P.card(ctx, cx - 102, base - 152, 204, 214, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 5, stitch: true, tape: tapes[i % tapes.length], tapeW: 58, tapeAngle: (i % 2 ? 0.05 : -0.05) });
+        Bugs.figure(ctx, k, cx, base, 110, state.t);
+        text(n, cx, base + 38, 19, PAL.cocoa, 'center', FONT, 'bold');
+      });
+    },
+  },
+  title: {
+    update() {
+      const d = state.demo; d.t += STEP; Bugs.step(DEMO, d.b, d.t, STEP, Bugs.botTick(DEMO, d.b, d.t, d.m, 0));
+      if (d.b.cleared) state.demo = { b: Bugs.newBug(), t: 0, m: { rand: rng } };
+      if (pressed('Enter') || pressed('Space') || clicks.length) { clicks.length = 0; reset(); scene = 'play'; }
+    },
+    draw() {
+      clear(PAL.sky);
+      P.fillGrain(ctx, 0, 0, W, H, 0.85);
+      // fluffy paper-cut clouds across title sky
+      const drawCloud = (cx, cy, s) => {
+        ctx.save(); ctx.shadowColor = 'rgba(76,54,34,0.14)'; ctx.shadowOffsetY = 3; ctx.shadowBlur = 5;
+        ctx.fillStyle = PAL.sticker; ctx.beginPath();
+        ctx.arc(cx - 28 * s, cy + 6 * s, 20 * s, 0, Math.PI * 2);
+        ctx.arc(cx - 4 * s, cy - 6 * s, 26 * s, 0, Math.PI * 2);
+        ctx.arc(cx + 24 * s, cy + 5 * s, 21 * s, 0, Math.PI * 2);
+        ctx.rect(cx - 28 * s, cy + 4 * s, 52 * s, 22 * s);
+        ctx.fill(); ctx.restore();
+      };
+      drawCloud(170, 120, 1.3); drawCloud(1090, 130, 1.4); drawCloud(240, 320, 1.0); drawCloud(1050, 330, 1.1);
+      // two rolling pastel paper hills along bottom
+      ctx.save();
+      ctx.shadowColor = 'rgba(76,54,34,0.14)'; ctx.shadowOffsetY = -3; ctx.shadowBlur = 6;
+      ctx.fillStyle = PAL.hillFar;
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.25, H - 230, W * 0.54, H - 140); ctx.quadraticCurveTo(W * 0.82, H - 245, W, H - 125); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = PAL.hillNear;
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.18, H - 110, W * 0.45, H - 165); ctx.quadraticCurveTo(W * 0.76, H - 85, W, H - 175); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      P.fillGrain(ctx, 0, H - 250, W, 250, 0.7);
+
+      // diorama cardstock mat for live demo level
+      P.card(ctx, 386, 186, 12 * 40 + 28, 8 * 40 + 28, { fill: PAL.ivory, stroke: PAL.border, r: 18, shadow: 8, stitch: false });
+      const d = state.demo; Bugs.drawLevel(ctx, DEMO, d.b, d.t, 400, 200, 40, {});
+      ctx.save(); ctx.strokeStyle = PAL.border; ctx.lineWidth = 2; ctx.strokeRect(400, 200, 12 * 40, 8 * 40); ctx.restore();
+      P.washiTape(ctx, 406, 192, 58, 16, -0.58, '#a8dec5');
+      P.washiTape(ctx, 386 + 12 * 40 + 8, 192, 58, 16, 0.58, '#f7d683');
+
+      // chunky rounded title with sticker rim & flanking leaves
+      P.leaf(ctx, W / 2 - 310, 86, 36, -0.45, '#6bc474');
+      P.leaf(ctx, W / 2 + 310, 86, 36, 0.45, '#6bc474');
+      stickerText(TITLE, W / 2, 86, 76, PAL.teal, PAL.sticker, 14, 'center', FONT, 'bold');
+
+      P.pill(ctx, W / 2 - 320, 134, 640, 36, PAL.ivory, PAL.border, 3);
+      text('steal the Release Build. break everyone else\'s level.', W / 2, 152, 21, PAL.cocoa, 'center', FONT, 'bold');
+
+      P.card(ctx, W / 2 - 320, 526, 640, 128, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 5, stitch: true });
+      CONTROLS.forEach((c, i) => text(c, W / 2, 550 + i * 26, 19, PAL.cocoa, 'center', FONT, 'bold'));
+
+      P.pill(ctx, W / 2 - 145, 664, 290, 42, '#6bc47e', PAL.sticker, 4);
+      text('Enter to start', W / 2, 686, 24, '#fffdf6', 'center', FONT, 'bold');
+    },
+  },
+  play: {
+    update(dt) {
+      if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
+      const S = state; S.t += dt; S.phaseT += dt; resetArm = Math.max(0, resetArm - dt);
+      // host controls: keys, then clicks on the three buttons
+      if (S.phase === 'lobby') {
+        const n = Bugs.STAGES.length; let k = S.stage;
+        for (let i = 0; i < n; i++) if (pressed('Digit' + (i + 1)) || pressed('Numpad' + (i + 1))) k = i;
+        if (pressed('ArrowRight')) k = Math.min(n - 1, k + 1); if (pressed('ArrowLeft')) k = Math.max(0, k - 1);
+        if (k !== S.stage) { S.stage = k; sfx.join(); }
+      }
+      let act = null;
+      if (pressed('Enter')) act = 'next'; else if (pressed('KeyS')) act = 'skip'; else if (pressed('KeyR')) act = 'reset';
+      for (const c of clicks) {
+        if (c.y > 674 && c.y < 712) { const b = BTN.find(b => c.x > b.x && c.x < b.x + b.w); if (b) act = b.id; }
+        else if (S.raid && S.raid.rep.laptop) S.tapQ = true; // a click on the stage jumps in stand-alone play
+        else if (S.phase === 'lobby') lobbyClick(c);
+      }
+      clicks.length = 0;
+      if (act === 'next') next(); else if (act === 'skip') skip();
+      else if (act === 'reset') { if (resetArm > 0) { hostReset(); return; } resetArm = 2; }
+      phaseUpdate(dt);
+      S.pushT += dt; if (S.dirty || S.pushT >= 1) { S.dirty = false; S.pushT = 0; pushAll(); }
+      flush();
+    },
+    draw() { phaseDraw(); },
+  },
+  pause: {
+    update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
+    draw() {
+      scenes.play.draw();
+      box(0, 0, W, H, 'rgba(74, 54, 34, 0.42)');
+      P.card(ctx, W / 2 - 220, H / 2 - 100, 440, 200, { fill: PAL.ivory, stroke: PAL.border, r: 22, shadow: 10, stitch: true, tape: '#a8dec5', tapeW: 80 });
+      P.leaf(ctx, W / 2 - 125, H / 2 - 22, 26, -0.35, '#6bc474');
+      P.leaf(ctx, W / 2 + 125, H / 2 - 22, 26, 0.35, '#6bc474');
+      text('Paused', W / 2, H / 2 - 20, 56, PAL.teal, 'center', FONT, 'bold');
+      text('P to resume', W / 2, H / 2 + 44, 22, PAL.taupe, 'center', FONT, 'bold');
+    },
+  },
+  over: { update() { }, draw() { scenes.play.draw(); } },
+  results: { update() { }, draw() { scenes.play.draw(); } },
+};
+
+function phaseUpdate(dt) {
+  const S = state;
+  // the demo bug runs the sample level in the lobby and on the title
+  if (S.phase === 'lobby') {
+    const d = S.demo; d.t += dt; const tap = Bugs.botTick(DEMO, d.b, d.t, d.m, 0); Bugs.step(DEMO, d.b, d.t, dt, tap);
+    if (d.b.cleared) S.demo = { b: Bugs.newBug(), t: 0, m: { rand: rng } };
+  } else if (S.phase === 'build') {
+    S.teams.forEach(t => {
+      if (t.locked) return;
+      if (t.auto) { // a bot team: find a playable level, one try per frame, then lock when its time comes
+        if (!t.level.length && t.tries < 12) { t.tries++; const lv = botLevel(); if (trySolve(lv)) t.level = lv; }
+        if (S.phaseT >= t.readyAt && (t.level.length || t.tries >= 12)) { if (t.tries >= 12 && !t.level.length) t.level = []; t.rev++; lockTeam(t, t.level.length ? 'bot built, bot solved' : 'bot built nothing'); sfx.phase(); }
+      }
+    });
+    if (S.phaseT >= tune.build_time || (S.teams.length && S.teams.every(t => t.locked) && S.phaseT > 2)) endBuild();
+  } else if (S.phase === 'raid') raidUpdate(dt);
+}
+function raidUpdate(dt) {
+  const S = state, r = S.raid;
+  r.stageT += dt;
+  if (r.stage === 'intro') { if (r.stageT >= tune.raid_gap) { r.stage = 'run'; r.stageT = 0; stateMsg(); } return; }
+  if (r.stage === 'result') { if (r.stageT >= tune.raid_gap) nextRaid(); return; }
+  r.t += dt;
+  // who taps: a phone student, the laptop keyboard (solo mode), or a bot with a little wobble
+  let tap = false;
+  if (r.rep.bot || (!r.rep.laptop && !(r.rep.cid && r.rep.connected))) tap = Bugs.botTick(r.level, r.b, r.t, r.m, tune.bot_noise);
+  else if (r.rep.laptop) { tap = pressed('Space') || S.tapQ; S.tapQ = false; } // the keyboard, or a click on the stage
+  else { tap = S.tapQ; S.tapQ = false; }
+  const ev = Bugs.step(r.level, r.b, r.t, dt, tap);
+  if (ev) for (const e of ev) {
+    if (e.t === 'jump') sfx.jump();
+    if (e.t === 'freeze') sfx.freeze();
+    if (e.t === 'die') { sfx.die(); S.pops.push({ x: e.x, t: 0, txt: e.why, die: true }); events.push('die'); stateMsg(); }
+    if (e.t === 'clear') { finishRaid(true); return; }
+  }
+  S.pops.forEach(p => { p.t += dt; }); S.pops = S.pops.filter(p => p.t < 2.4);
+  if (r.t >= tune.raid_time) finishRaid(false);
+}
+
+function phaseDraw() {
+  const S = state; paperBg();
+  if (S.phase === 'lobby') drawLobby();
+  else if (S.phase === 'build') drawBuild();
+  else if (S.phase === 'raid') drawRaid();
+  else drawBoard();
+  footer();
+}
+function drawLobby() {
+  const S = state; header('');
+  const d = S.demo;
+  // diorama frame for demo level
+  P.card(ctx, 628, 108, 12 * 52 + 24, 8 * 52 + 24, { fill: PAL.ivory, stroke: PAL.border, r: 16, shadow: 6, stitch: false });
+  Bugs.drawLevel(ctx, DEMO, d.b, d.t, 640, 120, 52, {});
+  ctx.save(); ctx.strokeStyle = PAL.border; ctx.lineWidth = 2; ctx.strokeRect(640, 120, 12 * 52, 8 * 52); ctx.restore();
+  P.pill(ctx, 640 + 312 - 86, 86, 172, 28, '#f7d683', PAL.sticker, 2);
+  text('demo level', 640 + 312, 100, 16, '#5a3f22', 'center', FONT, 'bold');
+
+  drawQR(30, 84, 580);
+  P.leaf(ctx, 46, 296, 18, -0.35, '#6bc474');
+  text('PLAYERS  ' + roster.length, 66, 296, 23, PAL.cocoa, 'left', FONT, 'bold');
+  text('click a name twice to kick it', 600, 298, 14, PAL.taupe, 'right', FONT, 'bold');
+  const MAXSHOWN = 40, more = Math.max(0, roster.length - MAXSHOWN);
+  if (more) { const i = MAXSHOWN - 1, x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
+    P.card(ctx, x, y, 136, 28, { fill: '#fff4cc', stroke: '#e5a632', r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
+    text('+' + (more + 1) + ' more', x + 68, y + 14, 14, '#9e5d0c', 'center', FONT, 'bold'); }
+  roster.slice(0, more ? MAXSHOWN - 1 : MAXSHOWN).forEach((p, i) => {
+    const x = 36 + (i % 4) * 146, y = 322 + Math.floor(i / 4) * 33;
+    const armed = kickArm === p;
+    P.card(ctx, x, y, 136, 28, { fill: armed ? '#ffd9d9' : PAL.sticker, stroke: armed ? '#cc4654' : p.connected ? '#7bc47f' : PAL.border, r: 10, shadow: 2, stitch: false, lineWidth: 2, grain: false });
+    ctx.save();
+    ctx.fillStyle = p.connected ? '#56b870' : '#bfb09c';
+    ctx.beginPath(); ctx.arc(x + 12, y + 14, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    text(armed ? 'kick? click again' : p.name, x + 76, y + 14, armed ? 12 : 14, armed ? '#cc4654' : PAL.cocoa, 'center', FONT, 'bold');
+  });
+  if (!roster.length) {
+    P.card(ctx, 74, 348, 492, 64, { fill: PAL.ivory, stroke: PAL.border, r: 14, shadow: 3, stitch: true });
+    text(net.on ? 'waiting for phones...' : 'press Enter to play alone against bots', 320, 380, 20, PAL.taupe, 'center', FONT, 'bold');
+  }
+  P.pill(ctx, 640 + 312 - 280, 554, 560, 38, '#fff4cc', '#e5a632', 2.5);
+  text('Host: press Enter to start BUILD (bots fill up to ' + tune.bot_seats + ' players)', 640 + 312, 574, 19, '#9e5d0c', 'center', FONT, 'bold');
+  text('Build a level with 12 trap points. Others raid it.', 640 + 312, 648, 17, PAL.taupe, 'center', FONT, 'bold');
+  const ns = Bugs.STAGES.length;
+  P.pill(ctx, 640 + 312 - 230, 598, 460, 32, '#e3f5e0', '#63b469', 2.5);
+  text('\u25C0  STAGE ' + (S.stage + 1) + '/' + ns + ': ' + Bugs.STAGES[S.stage].name + '  \u25B6', 640 + 312, 614, 18, '#2f6b3b', 'center', FONT, 'bold');
+}
+function drawBuild() {
+  const S = state; header(mmss(tune.build_time - S.phaseT));
+  const n = S.teams.length, MAX = 40, more = Math.max(0, n - MAX), shown = more ? S.teams.slice(0, MAX - 1) : S.teams;
+  if (n <= 5) { // few players: big cards with a readable level
+    const cw = 232, gap = 12, x0 = (W - n * cw - (n - 1) * gap) / 2;
+    S.teams.forEach((t, i) => {
+      const x = x0 + i * (cw + gap), y = 90;
+      P.card(ctx, x, y, cw, 430, { fill: PAL.ivory, stroke: t.color, r: 18, shadow: 6, stitch: false, lineWidth: 3 });
+      ctx.save(); P.roundPath(ctx, x + 4, y + 4, cw - 8, 44, 13); ctx.fillStyle = t.color; ctx.fill(); ctx.restore();
+      text(t.name, x + cw / 2, y + 26, 20, '#fffdf6', 'center', FONT, 'bold');
+      text(t.auto ? '(bot-built)' : 'on a phone', x + cw / 2, y + 61, 14, PAL.taupe, 'center', FONT, 'bold');
+      const lv = t.locked || !t.auto ? t.level : [];
+      P.card(ctx, x + 5, y + 73, 12 * 18 + 6, 8 * 18 + 6, { fill: PAL.parchment, stroke: PAL.border, r: 8, shadow: 0, stitch: false, lineWidth: 2, grain: false });
+      Bugs.drawLevel(ctx, lv, null, S.t, x + 8, y + 76, 18, { mini: true });
+      const spent = Bugs.cost(lv);
+      text('budget ' + spent + '/' + tune.budget, x + cw / 2, y + 76 + 8 * 18 + 24, 17, PAL.cocoa, 'center', FONT, 'bold');
+      P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, cw - 28, 12, 6); ctx.fillStyle = '#e7dac2'; ctx.fill();
+      const bw = (cw - 28) * Math.min(1, spent / tune.budget);
+      if (bw > 0) { P.roundPath(ctx, x + 14, y + 76 + 8 * 18 + 40, Math.max(10, bw), 12, 6); ctx.fillStyle = t.color; ctx.fill(); }
+      P.pill(ctx, x + 28, y + 76 + 8 * 18 + 63, cw - 56, 30, t.locked ? '#e3f5e0' : '#fff3cc', t.locked ? '#63b469' : '#e5a632', 2);
+      text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 76 + 8 * 18 + 78, 18, t.locked ? '#3e8a47' : '#b57114', 'center', FONT, 'bold');
+      text(t.locked ? t.how : 'clear a test run, then lock it', x + cw / 2, y + 76 + 8 * 18 + 106, 12.5, PAL.taupe, 'center', FONT, 'bold');
+    });
+    return;
+  }
+  // many players: a grid of small tiles, 8 across, up to 5 rows (40); past that the last tile counts the rest
+  const cw = 148, ch = 108, gx = 8, cols = 8, x0 = (W - cols * cw - (cols - 1) * gx) / 2;
+  shown.concat(more ? [{ more: more + 1 }] : []).forEach((t, i) => {
+    const x = x0 + (i % cols) * (cw + gx), y = 90 + Math.floor(i / cols) * ch;
+    if (t.more) { P.card(ctx, x, y + 4, cw, ch - 8, { fill: '#fff4cc', stroke: '#e5a632', r: 12, shadow: 3, stitch: false, lineWidth: 2.5 }); text('+' + t.more + ' more', x + cw / 2, y + ch / 2, 18, '#9e5d0c', 'center', FONT, 'bold'); return; }
+    P.card(ctx, x, y + 2, cw, ch - 6, { fill: PAL.ivory, stroke: t.color, r: 12, shadow: 3, stitch: false, lineWidth: 2.5 });
+    ctx.save(); P.roundPath(ctx, x + 3, y + 5, cw - 6, 22, 9); ctx.fillStyle = t.color; ctx.fill(); ctx.restore();
+    text(t.name, x + cw / 2, y + 17, 14, '#fffdf6', 'center', FONT, 'bold');
+    P.card(ctx, x + 24, y + 29, 100, 66, { fill: PAL.parchment, stroke: PAL.border, r: 6, shadow: 0, stitch: false, lineWidth: 1.5, grain: false });
+    Bugs.drawLevel(ctx, t.locked || !t.auto ? t.level : [], null, S.t, x + 26, y + 30, 8, { mini: true });
+    text(t.locked ? 'LOCKED' : 'building...', x + cw / 2, y + 101, 12, t.locked ? '#3e8a47' : '#b57114', 'center', FONT, 'bold');
+  });
+}
+function drawRaid() {
+  const S = state, r = S.raid, ts = 64, x0 = 28, y0 = 96, rt = S.teams[r.raider], ot = S.teams[r.owner];
+  header(r.stage === 'run' ? mmss(tune.raid_time - r.t) : '');
+  // thick cream cardstock diorama frame around raid stage
+  P.card(ctx, x0 - 8, y0 - 8, 12 * ts + 16, 8 * ts + 16, { fill: PAL.ivory, stroke: ot.color, r: 16, shadow: 7, stitch: false, lineWidth: 4, grain: false });
+  Bugs.drawLevel(ctx, r.level, r.b, r.t, x0, y0, ts, {});
+  ctx.save(); ctx.strokeStyle = ot.color; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, 12 * ts, 8 * ts); ctx.restore();
+  // stack trace pops over the level
+  S.pops.filter(p => p.die).slice(-3).forEach((p, i) => popLine(x0 + 14, y0 + 8 * ts - 20 - i * 32, 'at Level.run: ' + p.txt, 1 - p.t / 2.4));
+  S.pops.filter(p => !p.die).forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = 1 - p.t / 2.4;
+    const msg = 'go ' + p.txt + '!', cx = x0 + p.x * ts, cy = y0 + 60 - p.t * 30, bw = Math.max(88, msg.length * 10 + 22);
+    P.pill(ctx, cx - bw / 2, cy - 15, bw, 30, '#fff3cc', '#e5a632', 2);
+    text(msg, cx, cy, 16, '#8a520b', 'center', FONT, 'bold');
+    ctx.restore();
+  });
+  const px = 820;
+  P.card(ctx, px, 96, 432, 512, { fill: PAL.ivory, stroke: PAL.border, r: 20, shadow: 6, stitch: true, tape: '#a8dec5', tapeW: 84, tapeAngle: -0.03 });
+  text('RAIDER', px + 22, 126, 13, PAL.taupe, 'left', FONT, 'bold');
+  text(rt.name, px + 22, 156, 28, rt.color, 'left', FONT, 'bold');
+  text('plays: ' + r.rep.name, px + 22, 189, 17, PAL.cocoa, 'left', FONT, 'bold');
+  text('LEVEL BY', px + 22, 232, 13, PAL.taupe, 'left', FONT, 'bold');
+  text(ot.name, px + 22, 262, 28, ot.color, 'left', FONT, 'bold');
+
+  // pill stat chips for deaths and hints
+  P.pill(ctx, px + 20, 298, 184, 38, '#fde8ea', '#e89aa2', 2);
+  text('deaths  ' + r.b.deaths, px + 112, 317, 21, '#b83a47', 'center', FONT, 'bold');
+  P.pill(ctx, px + 216, 298, 184, 38, '#fff3cc', '#e5a632', 2);
+  text('hints   ' + S.cheers, px + 308, 317, 21, '#a86512', 'center', FONT, 'bold');
+
+  text('raid ' + (S.ri + 1) + ' of ' + S.raids.length, px + 22, 366, 17, PAL.taupe, 'left', FONT, 'bold');
+  text('UP NEXT', px + 22, 412, 13, PAL.taupe, 'left', FONT, 'bold');
+  S.raids.slice(S.ri + 1, S.ri + 4).forEach((q, i) => text(S.teams[q.raider].name + ' > ' + S.teams[q.owner].name, px + 22, 440 + i * 26, 17, PAL.cocoa, 'left', FONT, 'bold'));
+  if (!S.raids.slice(S.ri + 1).length) text('last raid', px + 22, 440, 17, PAL.cocoa, 'left', FONT, 'bold');
+
+  if (S.solo && r.rep.laptop) {
+    P.pill(ctx, px + 20, 548, 340, 42, '#6bc47e', PAL.sticker, 3);
+    text('YOUR TURN: Space jumps', px + 190, 569, 20, '#fffdf6', 'center', FONT, 'bold');
+  } else if (r.rep.bot) {
+    text('a bot plays this one', px + 22, 569, 20, '#569c46', 'left', FONT, 'bold');
+  }
+
+  if (r.stage === 'intro') {
+    box(x0, y0, 12 * ts, 8 * ts, 'rgba(245, 236, 218, 0.65)');
+    P.card(ctx, x0 + 48, y0 + 180, 12 * ts - 96, 150, { fill: PAL.ivory, stroke: rt.color, r: 22, shadow: 8, stitch: true, lineWidth: 3.5, tape: '#f7d683', tapeW: 84 });
+    P.leaf(ctx, x0 + 86, y0 + 218, 22, -0.35, '#6bc474');
+    P.leaf(ctx, x0 + 12 * ts - 86, y0 + 218, 22, 0.35, '#6bc474');
+    text(rt.name + ' raids ' + ot.name, x0 + 6 * ts, y0 + 234, 32, PAL.cocoa, 'center', FONT, 'bold');
+    text(r.rep.name + ' is up. Get the Release Build in ' + tune.raid_time + 's.', x0 + 6 * ts, y0 + 286, 20, '#b57114', 'center', FONT, 'bold');
+  } else if (r.stage === 'result') {
+    box(x0, y0, 12 * ts, 8 * ts, 'rgba(245, 236, 218, 0.68)');
+    const ok = r.cleared === true;
+    const strokeC = r.cleared === 'skip' ? PAL.border : ok ? '#63b469' : '#de5f6a';
+    P.card(ctx, x0 + 48, y0 + 180, 12 * ts - 96, 150, { fill: PAL.ivory, stroke: strokeC, r: 22, shadow: 8, stitch: true, lineWidth: 3.5, tape: ok ? '#a8dec5' : '#f5b5b8', tapeW: 84 });
+    text(r.cleared === 'skip' ? 'SKIPPED' : ok ? 'BUILD STOLEN!  +' + r.gain : 'BUG CAUGHT. ' + ot.name + ' +' + tune.builder_bonus, x0 + 6 * ts, y0 + 240, 32, r.cleared === 'skip' ? PAL.taupe : ok ? '#3c8c48' : '#cc4654', 'center', FONT, 'bold');
+    text(ok ? 'cleared in ' + r.t.toFixed(1) + 's with ' + r.b.deaths + ' deaths' : r.cleared === 'skip' ? 'no points' : 'time ran out', x0 + 6 * ts, y0 + 290, 19, PAL.cocoa, 'center', FONT, 'bold');
+  }
+}
+function drawBoard() {
+  const S = state; header('FINAL');
+  // festive pastel paper bunting garland under the header
+  const flags = ['#f6c95b', '#89cf8a', '#7bc8c4', '#f29498', '#c6a5dc'];
+  ctx.save();
+  ctx.strokeStyle = '#9c8468'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 68); ctx.quadraticCurveTo(W / 2, 102, W, 68); ctx.stroke();
+  for (let i = 0; i < 19; i++) {
+    const fx = 36 + i * 67, t = fx / W, fy = 68 + 4 * 17 * t * (1 - t);
+    ctx.shadowColor = 'rgba(76,54,34,0.16)'; ctx.shadowOffsetY = 2; ctx.shadowBlur = 3;
+    ctx.fillStyle = flags[i % flags.length];
+    ctx.beginPath(); ctx.moveTo(fx - 13, fy); ctx.lineTo(fx + 13, fy); ctx.lineTo(fx, fy + 24); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+
+  const rows = S.board || [], win = rows[0];
+  if (win) {
+    P.card(ctx, W / 2 - 280, 94, 560, 118, { fill: PAL.ivory, stroke: '#e5a632', r: 22, shadow: 6, stitch: true, lineWidth: 3 });
+    P.leaf(ctx, W / 2 - 210, 152, 30, -0.4, '#6bc474');
+    P.leaf(ctx, W / 2 + 210, 152, 30, 0.4, '#6bc474');
+    text('KING OF BUGS', W / 2, 124, 21, PAL.taupe, 'center', FONT, 'bold');
+    stickerText(win.name, W / 2, 168, 54, win.color, PAL.sticker, 8, 'center', FONT, 'bold');
+  }
+  const max = Math.max(1, ...rows.map(r => r.total));
+  const medals = ['#f6c95b', '#dfe3e6', '#e2b086'];
+  rows.forEach((r, i) => {
+    const y = 228 + i * 68;
+    P.card(ctx, 60, y, 1160, 58, { fill: PAL.ivory, stroke: i === 0 ? '#e5a632' : PAL.border, r: 16, shadow: 4, stitch: false, lineWidth: i === 0 ? 3 : 2 });
+    // rank medal pill
+    P.pill(ctx, 76, y + 11, 56, 36, medals[i] || PAL.parchment, PAL.sticker, 2);
+    text('#' + (i + 1), 104, y + 29, 22, PAL.cocoa, 'center', FONT, 'bold');
+    text(r.name, 150, y + 29, 24, r.color, 'left', FONT, 'bold');
+
+    // rounded cardstock score bar track + fill
+    P.roundPath(ctx, 420, y + 10, 640, 26, 13);
+    ctx.fillStyle = '#efe3cb'; ctx.fill();
+    const bw = 640 * r.total / max;
+    if (bw > 0) {
+      P.roundPath(ctx, 420, y + 10, Math.max(20, bw), 26, 13);
+      ctx.fillStyle = r.color; ctx.fill();
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      P.roundPath(ctx, 424, y + 13, Math.max(12, bw - 8), 8, 4); ctx.fill();
+      ctx.restore();
+    }
+    text(String(r.total), 1080, y + 24, 26, PAL.cocoa, 'left', FONT, 'bold');
+    text('raid ' + r.raid + '  build ' + r.build + '  fair ' + r.fair, 424, y + 46, 13.5, PAL.taupe, 'left', FONT, 'bold');
+  });
+  P.pill(ctx, W / 2 - 400, 600, 800, 38, '#fff4cc', '#e5a632', 2.5);
+  text('QA finds the bug before the player does. Level design makes the fun fair.', W / 2, 620, 19, '#9e5d0c', 'center', FONT, 'bold');
+}
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
+  scenes[scene].update(STEP); hit.clear();
+}
+let last, acc = 0, ALPHA = 1;
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now;
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { scenes[scene].draw(); }
+function frame() { tick(); requestAnimationFrame(frame); }
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; },
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+};
+
+reset();
+scene = params.get('scene') || 'title';
+last = clock.now();
+netInit();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>

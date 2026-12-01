@@ -1,0 +1,79 @@
+time	2026-11-30 17:09:16
+keep	lines	0	pinned	0
+checklist	L1	unlisted	-	Look: 2D side view, one screen per level on a 12x8 tile grid. A dark "code editor" backdrop with neon syntax-colour accents (cyan, amber, magenta). The bug is a chunky beetle with a glow, the Release Build is a gold package box, and each trap has its own drawn shape. Signature detail: a small "stack trace" line pops up on every death. Every figure drawn, no emoji, no plain circles. *(guessed)*	
+checklist	L2	unlisted	-	References: King of Thieves (build a level, others raid it, the loop); Mario Maker (build, then prove it clearable). *(inferred (strong))*	
+checklist	L3	unlisted	-	View: 2D · Camera: static, the full grid fits the screen	
+checklist	F1	unlisted	-	Lobby: QR code, name entry, auto-split into 4 to 5 teams, rejoin by the same name	
+checklist	F2	unlisted	-	Build phase: phone grid editor, 6 traps with prices, budget, Test run, lock after validation	
+checklist	F3	unlisted	-	Raid phase: level on the projector, TAP to jump from the phone, auto-walk, 45 s timer, respawn on death, Hint button	
+checklist	F4	unlisted	-	The 6 traps: Debugger Turret 3, Firewall 2, Breakpoint 2, Garbage Collector 3, Null Pit 1, Unit Test Spike 1	
+checklist	F5	unlisted	-	Scoring and leaderboard: raider, builder and Fair Level points	
+checklist	F6	unlisted	-	Host controls: Start, Next, Skip, Reset session, phase timers (3 / 6 / 8 / 3 min)	
+checklist	F7	unlisted	-	Basic SFX only	
+checklist	S1	unlisted	-	Teams and rejoin · in the slice *(guessed)*	
+checklist	S2	unlisted	-	Level validation · in the slice *(guessed)*	
+checklist	S3	unlisted	-	Hint cheering · thin stand-in *(guessed)*	
+checklist	S4	unlisted	-	Demo level · in the slice *(guessed)*	
+checklist	M1	unlisted	-	Lobby on the projector with a QR code and a growing name list.	
+checklist	M2	unlisted	-	A student scans, types a name and is auto-assigned to a team.	
+checklist	M3	unlisted	-	The host presses Start.	
+checklist	M4	unlisted	-	The phone shows a 12x8 grid, a budget of points and six trap buttons.	
+checklist	M5	unlisted	-	They tap a trap, tap a tile and see the budget drop.	
+checklist	M6	unlisted	-	Hook payoff: they press "Test run", watch their own bug walk into their own trap, and learn the loop by doing.	
+checklist	C1	unlisted	-	Trouble arrives at the first raid: levels are built to hurt, and the 45-second timer keeps running after each death.	
+checklist	C2	unlisted	-	A death restarts from Start and costs time only.	
+checklist	C3	unlisted	-	Builders score when raiders fail, but a level nobody beats loses the Fair Level bonus, so teams balance cruelty against fairness.	
+checklist	C4	unlisted	-	Later raids hit harder levels as teams learn.	
+browser	HeadlessChrome/158.0.0.0
+scene	play	0	title
+scene	play	1	play
+digits	log	12px Consolas, "Courier New", monospace	tabular	0
+digits	log	bold 6px Consolas, "Courier New", monospace	tabular	0
+digits	log	bold 34px Consolas, "Courier New", monospace	tabular	0
+digits	log	15px Consolas, "Courier New", monospace	tabular	0
+digits	log	18px Consolas, "Courier New", monospace	tabular	0
+digits	log	19px Consolas, "Courier New", monospace	tabular	0
+digits	log	bold 9px Consolas, "Courier New", monospace	tabular	0
+digits	log	24px Consolas, "Courier New", monospace	tabular	0
+digits	log	22px Consolas, "Courier New", monospace	tabular	0
+digits	log	bold 36px Consolas, "Courier New", monospace	tabular	0
+digits	log	20px Consolas, "Courier New", monospace	tabular	0
+measure	step-time	play	0.257	396.300	1662
+lane	play	stop	27.7	1861
+uncaught	play	0
+text	play	canvas	29,20,225,39	37.5	10.12	inside	KING OF BUGS
+text	play	canvas	301,21,392,41	30.0	7.14	inside	// RAID
+text	play	canvas	47,125,307,143	24.0	1.13	inside	1  for (bug of release) {
+text	play	canvas	48,165,379,183	24.0	1.13	inside	2    if (qa.test(bug)) continue;
+text	play	canvas	48,204,222,222	24.0	1.13	inside	3    ship(build);
+text	play	canvas	47,245,288,262	24.0	1.13	inside	4  } // TODO: fix flaky
+text	play	canvas	48,284,316,302	24.0	1.13	inside	5  assert(level.isFair());
+text	play	canvas	47,323,349,341	24.0	1.13	inside	6  try { run(); } catch (e) {
+text	play	canvas	47,363,233,381	24.0	1.13	inside	7    log(e.stack);
+text	play	canvas	47,404,89,421	24.0	1.13	inside	8  }
+text	play	canvas	47,442,316,460	24.0	1.13	inside	9  const KING = findBug();
+text	play	canvas	430,570,458,579	16.5	4.24	inside	null
+text	play	canvas	174,570,202,579	16.5	4.24	inside	null
+text	play	canvas	740,521,761,527	12.0	6.97	inside	v1.0
+text	play	canvas	840,118,886,127	18.0	3.84	inside	RAIDER
+text	play	canvas	841,140,1071,161	37.5	7.44	inside	Stack Overflow
+text	play	canvas	841,179,959,196	22.5	12.32	inside	plays: Bot 2
+text	play	canvas	841,226,902,235	18.0	3.84	inside	LEVEL BY
+text	play	canvas	841,248,1069,269	37.5	10.96	inside	Race Condition
+text	play	canvas	841,305,959,322	30.0	6.80	inside	deaths  0
+text	play	canvas	841,339,959,356	30.0	10.96	inside	hints   0
+text	play	canvas	841,375,949,388	22.5	7.14	inside	raid 2 of 8
+text	play	canvas	840,424,894,433	18.0	3.84	inside	UP NEXT
+text	play	canvas	840,450,1084,465	21.0	12.32	inside	Heisenbug > Stack Overflow
+text	play	canvas	840,476,1055,491	21.0	12.32	inside	Null Ninjas > Heisenbug
+text	play	canvas	840,502,1101,517	21.0	12.32	inside	Stack Overflow > Null Ninjas
+text	play	canvas	840,560,1082,579	27.0	12.13	inside	a bot plays this one
+text	play	canvas	86,315,737,339	43.5	15.93	inside	Stack Overflow raids Race Condition
+text	play	canvas	159,370,663,390	27.0	11.76	inside	Bot 2 is up. Get the Release Build in 45s.
+text	play	canvas	82,685,201,700	21.0	13.09	inside	NEXT  [Enter]
+text	play	canvas	327,685,409,700	21.0	13.09	inside	SKIP  [S]
+text	play	canvas	538,685,721,700	21.0	13.09	inside	RESET SESSION  [R R]
+screen	play	drawn
+shot	play	prototypes/king-of-bugs/evidence/play.png
+responds	changed	4
+overlap	play	6  try { run(); } catch (e) {	Stack Overflow raids Race Condition
