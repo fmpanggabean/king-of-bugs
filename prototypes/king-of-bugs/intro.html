@@ -3,33 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Level Design 101 — King of Bugs</title>
+<title>Level Design 101 · King of Bugs</title>
 <style>
   :root {
-    --cream: #efe5cf;
-    --ivory: #fffaf0;
-    --border: #d9c5a3;
-    --shadow: #c4ab82;
-    --cocoa: #4a3728;
-    --taupe: #7d6a56;
-    --teal: #2e8575;
-    --teal-dark: #1d5e52;
-    --green: #6bc47e;
-    --green-dark: #459456;
-    --amber: #e5a632;
-    --amber-dark: #b57710;
-    --coral: #e67378;
-    --coral-dark: #b8424a;
-    --purple: #9b59b6;
-    --font: 'Arial Rounded MT Bold', 'Trebuchet MS', ui-rounded, system-ui, sans-serif;
+    --cream: #141a26;
+    --ivory: #232c42;
+    --border: #3d4c6e;
+    --shadow: #0b0e16;
+    --cocoa: #e8f0ff;
+    --taupe: #8fa3c8;
+    --teal: #3ee8d8;
+    --teal-dark: #1fa598;
+    --green: #5df06a;
+    --green-dark: #2f7d3f;
+    --amber: #ffc94d;
+    --amber-dark: #8a6210;
+    --coral: #ff5d7a;
+    --coral-dark: #a22c44;
+    --purple: #b06bff;
+    --font: 'Consolas', 'Courier New', ui-monospace, monospace;
     --mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
   }
 
   * { box-sizing: border-box; }
+  canvas { image-rendering: pixelated; }
   html, body {
     margin: 0;
     height: 100%;
-    background: linear-gradient(160deg, #dff3ee 0%, #efe5cf 55%, #f5dfbe 100%);
+    background: #141a26;
     color: var(--cocoa);
     font-family: var(--font);
     overflow: hidden;
@@ -41,7 +42,7 @@
     content: "";
     position: fixed;
     inset: 0;
-    background-image: radial-gradient(rgba(74, 55, 40, 0.08) 1.5px, transparent 1.5px);
+    background-image: radial-gradient(rgba(61, 76, 110, 0.22) 1.5px, transparent 1.5px);
     background-size: 26px 26px;
     pointer-events: none;
   }
@@ -70,8 +71,8 @@
     align-items: center;
     gap: 10px;
     background: var(--ivory);
-    border: 3px solid #fffdf6;
-    border-radius: 999px;
+    border: 3px solid #3d4c6e;
+    border-radius: 0;
     padding: 6px 18px 6px 12px;
     font-size: 16px;
     font-weight: bold;
@@ -83,25 +84,25 @@
     flex: 1;
     max-width: 340px;
     height: 14px;
-    background: rgba(255, 250, 240, 0.8);
-    border-radius: 999px;
+    background: rgba(35, 44, 66, 0.9);
+    border-radius: 0;
     padding: 2px;
-    border: 2px solid #fffdf6;
-    box-shadow: inset 0 2px 4px rgba(74, 55, 40, 0.12);
+    border: 2px solid #3d4c6e;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4);
   }
 
   .progress-bar {
     height: 100%;
     background: linear-gradient(90deg, var(--teal), var(--green));
-    border-radius: 999px;
+    border-radius: 0;
     transition: width 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
   }
 
   .pill {
     background: var(--ivory);
-    border: 3px solid #fffdf6;
+    border: 3px solid #3d4c6e;
     color: var(--cocoa);
-    border-radius: 999px;
+    border-radius: 0;
     padding: 6px 16px;
     font-size: 15px;
     font-weight: bold;
@@ -123,10 +124,10 @@
     height: 100%;
     max-height: 610px;
     background: var(--ivory);
-    border: 4px solid #fffdf6;
-    border-radius: 30px;
+    border: 4px solid #3d4c6e;
+    border-radius: 0;
     padding: 28px 36px;
-    box-shadow: 0 10px 0 var(--shadow), 0 20px 40px rgba(74, 55, 40, 0.16);
+    box-shadow: 0 10px 0 var(--shadow), 0 20px 40px rgba(0, 0, 0, 0.5);
     position: relative;
     overflow: hidden;
     animation: slideIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.05);
@@ -139,10 +140,10 @@
   }
 
   .slide.hero {
-    background: linear-gradient(135deg, #2e8575 0%, #3ca387 55%, #6bc47e 100%);
-    color: #fffdf6;
-    border-color: #fffdf6;
-    box-shadow: 0 10px 0 #1f5c50, 0 20px 40px rgba(31, 92, 80, 0.28);
+    background: linear-gradient(135deg, #232c42 0%, #2f4370 55%, #1b2334 100%);
+    color: #e8f0ff;
+    border-color: #3d4c6e;
+    box-shadow: 0 10px 0 #0b0e16, 0 20px 40px rgba(0, 0, 0, 0.5);
   }
 
   @keyframes slideIn {
@@ -152,10 +153,10 @@
 
   .tag {
     display: inline-block;
-    background: #fff4cc;
+    background: #2b2113;
     border: 2.5px solid var(--amber);
-    color: #965708;
-    border-radius: 999px;
+    color: #ffc94d;
+    border-radius: 0;
     padding: 5px 15px;
     font-size: 13px;
     font-weight: bold;
@@ -164,9 +165,9 @@
     width: fit-content;
   }
 
-  .tag.teal { background: #dff5f0; border-color: var(--teal); color: var(--teal-dark); }
-  .tag.coral { background: #ffe8ea; border-color: var(--coral); color: var(--coral-dark); }
-  .tag.hero-tag { background: rgba(255, 253, 246, 0.22); border-color: #fffdf6; color: #fffdf6; }
+  .tag.teal { background: #122722; border-color: var(--teal); color: var(--teal-dark); }
+  .tag.coral { background: #2b1218; border-color: var(--coral); color: var(--coral-dark); }
+  .tag.hero-tag { background: rgba(232, 240, 255, 0.12); border-color: #3d4c6e; color: #e8f0ff; }
 
   h1 {
     margin: 0 0 12px;
@@ -176,8 +177,8 @@
   }
 
   .hero h1 {
-    color: #fffdf6;
-    text-shadow: 0 4px 0 rgba(29, 94, 82, 0.45);
+    color: #e8f0ff;
+    text-shadow: 0 4px 0 rgba(0, 0, 0, 0.6);
   }
 
   h2 {
@@ -198,34 +199,34 @@
   .split.rev { grid-template-columns: 0.92fr 1.08fr; }
 
   .canvas-frame {
-    background: #fffdf8;
-    border: 4px solid #fffdf6;
-    border-radius: 22px;
+    background: #1b2334;
+    border: 4px solid #3d4c6e;
+    border-radius: 0;
     padding: 10px;
-    box-shadow: 0 6px 0 var(--shadow), 0 12px 24px rgba(74, 55, 40, 0.14);
+    box-shadow: 0 6px 0 var(--shadow), 0 12px 24px rgba(0, 0, 0, 0.4);
     position: relative;
   }
 
   .hero .canvas-frame {
-    box-shadow: 0 8px 0 rgba(29, 94, 82, 0.45), 0 16px 32px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 8px 0 rgba(0, 0, 0, 0.6), 0 16px 32px rgba(0, 0, 0, 0.2);
   }
 
   .canvas-frame canvas {
     width: 100%;
     height: auto;
     display: block;
-    border-radius: 14px;
+    border-radius: 0;
   }
 
   .live-badge {
     position: absolute;
     top: 18px;
     left: 18px;
-    background: rgba(255, 250, 240, 0.92);
+    background: rgba(16, 20, 31, 0.92);
     border: 2px solid var(--border);
     color: var(--cocoa);
     padding: 4px 11px;
-    border-radius: 999px;
+    border-radius: 0;
     font-size: 12px;
     font-weight: bold;
     display: inline-flex;
@@ -236,8 +237,8 @@
   .live-dot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
-    background: #e6535b;
+    border-radius: 0;
+    background: #ff5d7a;
     animation: pulse 1.2s infinite;
   }
 
@@ -258,17 +259,17 @@
     font-size: 14px;
     font-weight: bold;
     padding: 8px 14px;
-    border-radius: 12px;
+    border-radius: 0;
     border: 2.5px solid var(--border);
-    background: #fffdf8;
+    background: #1b2334;
     color: var(--cocoa);
     cursor: pointer;
-    box-shadow: 0 3px 0 #dfd0b4;
+    box-shadow: 0 3px 0 #0b0e16;
     transition: all 0.12s ease;
   }
 
   .tab-btn:hover { transform: translateY(-1px); }
-  .tab-btn.active { background: var(--teal); color: #fffdf6; border-color: #fffdf6; box-shadow: 0 3px 0 var(--teal-dark); }
+  .tab-btn.active { background: var(--teal); color: #0b0e16; border-color: #0b0e16; box-shadow: 0 3px 0 var(--teal-dark); }
   .tab-btn.active.amber { background: var(--amber); box-shadow: 0 3px 0 var(--amber-dark); }
   .tab-btn.active.coral { background: var(--coral); box-shadow: 0 3px 0 var(--coral-dark); }
   .tab-btn.active.green { background: var(--green); box-shadow: 0 3px 0 var(--green-dark); }
@@ -276,29 +277,29 @@
   .card-stack { display: flex; flex-direction: column; gap: 12px; }
 
   .card {
-    background: #fffdf8;
+    background: #1b2334;
     border: 2.5px solid var(--border);
-    border-radius: 18px;
+    border-radius: 0;
     padding: 15px 18px;
-    box-shadow: 0 4px 0 #e0cfb3;
+    box-shadow: 0 4px 0 #0b0e16;
   }
 
-  .card.good { background: #effbf0; border-color: #84c982; box-shadow: 0 4px 0 #b7dfb5; }
-  .card.bad { background: #fff0f1; border-color: #e6949a; box-shadow: 0 4px 0 #e6b8bc; }
-  .card.amber { background: #fff8e3; border-color: #ebbd5b; box-shadow: 0 4px 0 #e4cc92; }
-  .card.teal { background: #e8f7f4; border-color: #79bdb1; box-shadow: 0 4px 0 #b0dad2; }
+  .card.good { background: #12271e; border-color: #2f7d3f; box-shadow: 0 4px 0 #0b0e16; }
+  .card.bad { background: #2b1218; border-color: #e6949a; box-shadow: 0 4px 0 #0b0e16; }
+  .card.amber { background: #2b2113; border-color: #8a6210; box-shadow: 0 4px 0 #0b0e16; }
+  .card.teal { background: #122722; border-color: #1fa598; box-shadow: 0 4px 0 #0b0e16; }
   .card.glass {
-    background: rgba(255, 253, 246, 0.16);
-    border: 2px solid rgba(255, 253, 246, 0.45);
+    background: rgba(232, 240, 255, 0.08);
+    border: 2px solid rgba(232, 240, 255, 0.3);
     box-shadow: none;
-    color: #fffdf6;
+    color: #e8f0ff;
   }
 
   .card h3 { margin: 0 0 6px; font-size: 19px; }
-  .card.good h3 { color: #2b7333; }
-  .card.bad h3 { color: #b53a45; }
-  .card.amber h3 { color: #9c5b0c; }
-  .card.teal h3 { color: #1d5e52; }
+  .card.good h3 { color: #5df06a; }
+  .card.bad h3 { color: #ff5d7a; }
+  .card.amber h3 { color: #ffc94d; }
+  .card.teal h3 { color: #3ee8d8; }
 
   .card ul { margin: 0; padding-left: 18px; font-size: 16.5px; line-height: 1.48; }
   .card li + li { margin-top: 4px; }
@@ -312,25 +313,25 @@
   }
 
   .trap-card {
-    background: #fffdf8;
+    background: #1b2334;
     border: 2.5px solid var(--border);
-    border-radius: 18px;
+    border-radius: 0;
     padding: 12px 14px;
     display: flex;
     align-items: center;
     gap: 12px;
-    box-shadow: 0 4px 0 #e0cfb3;
+    box-shadow: 0 4px 0 #0b0e16;
     transition: transform 0.14s ease;
   }
   .trap-card:hover { transform: translateY(-3px); }
-  .trap-card canvas { width: 64px; height: 56px; border-radius: 10px; flex-shrink: 0; background: #e6f4f0; }
+  .trap-card canvas { width: 64px; height: 56px; border-radius: 0; flex-shrink: 0; background: #171e30; }
   .trap-card .tname { font-size: 16px; font-weight: bold; margin-bottom: 2px; }
   .trap-card .tdesc { font-size: 13.5px; color: var(--taupe); line-height: 1.3; }
   .cost-pill {
     display: inline-block;
     font-size: 11px;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: 0;
     color: #fff;
     margin-left: 4px;
     vertical-align: middle;
@@ -344,10 +345,10 @@
     margin-top: 12px;
   }
   .pace-step {
-    border-radius: 14px;
+    border-radius: 0;
     padding: 10px 12px;
     border: 2.5px solid var(--border);
-    background: #fffdf8;
+    background: #1b2334;
     text-align: center;
   }
   .pace-step strong { display: block; font-size: 15px; margin-bottom: 2px; }
@@ -359,12 +360,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    background: #fff4cc;
+    background: #2b2113;
     border: 2.5px dashed var(--amber);
-    border-radius: 14px;
+    border-radius: 0;
     padding: 10px 16px;
     font-size: 15px;
-    color: #8f5209;
+    color: #ffc94d;
   }
 
   .controls {
@@ -382,8 +383,8 @@
     font-size: 16px;
     font-weight: bold;
     padding: 10px 22px;
-    border-radius: 15px;
-    border: 3px solid #fffdf6;
+    border-radius: 0;
+    border: 3px solid #3d4c6e;
     background: var(--ivory);
     color: var(--cocoa);
     cursor: pointer;
@@ -391,11 +392,11 @@
     transition: transform 0.08s ease, box-shadow 0.08s ease;
   }
   button.nav:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
-  button.nav.pri { background: var(--green); color: #fffdf6; box-shadow: 0 4px 0 var(--green-dark); }
+  button.nav.pri { background: var(--green); color: #e8f0ff; box-shadow: 0 4px 0 var(--green-dark); }
   button.nav:disabled { opacity: 0.45; cursor: default; }
 
   .dots { display: flex; gap: 8px; align-items: center; }
-  .dot { width: 11px; height: 11px; border-radius: 999px; background: rgba(74, 55, 40, 0.25); cursor: pointer; transition: all 0.18s ease; }
+  .dot { width: 11px; height: 11px; border-radius: 0; background: rgba(143, 163, 200, 0.35); cursor: pointer; transition: all 0.18s ease; }
   .dot.active { width: 30px; background: var(--teal); }
   .hint-key { font-size: 14px; color: var(--taupe); }
 
@@ -450,7 +451,7 @@
 
     <!-- SLIDE 2: INTERACTIVE FLOW STATE -->
     <section class="slide">
-      <div class="tag">RAHASIA #1 &middot; ZONA SERU (FLOW)</div>
+      <div class="tag">ZONA SERU (FLOW)</div>
       <h2>Jangan Bikin Bosen, Jangan Bikin Rage Quit!</h2>
       <div class="split rev">
         <div class="card-stack">
@@ -483,7 +484,7 @@
 
     <!-- SLIDE 3: CONSTRAINT & COMBO LIVE DEMO -->
     <section class="slide">
-      <div class="tag teal">RAHASIA #2 &middot; BUDGET 12 POIN</div>
+      <div class="tag teal">BUDGET 12 POIN</div>
       <h2>Modal Terbatas? Bikin Combo, Jangan Spam!</h2>
       <div class="split">
         <div class="canvas-frame">
@@ -515,27 +516,27 @@
 
     <!-- SLIDE 4: PACING 4 BABAK ALA NINTENDO -->
     <section class="slide">
-      <div class="tag">RAHASIA #3 &middot; RITME LEVEL (ALA SUPER MARIO)</div>
+      <div class="tag">RITME LEVEL (ALA SUPER MARIO)</div>
       <h2>Bikin Alur Cerita dari Kiri ke Kanan</h2>
       <div class="canvas-frame" style="padding:8px;">
         <div class="live-badge"><span class="live-dot"></span> ALUR 4 BABAK (KISH&#332;TENKETSU)</div>
         <canvas id="cvPace" width="960" height="320"></canvas>
       </div>
       <div class="pacing-strip">
-        <div class="pace-step" style="background:#e8f7f4;border-color:#79bdb1;">
-          <strong style="color:#1d5e52;">1. Pemanasan</strong>
+        <div class="pace-step" style="background:#122722;border-color:#1fa598;">
+          <strong style="color:#3ee8d8;">1. Pemanasan</strong>
           <span>1 trap simpel biar pede</span>
         </div>
-        <div class="pace-step" style="background:#fffdf8;">
+        <div class="pace-step" style="background:#1b2334;">
           <strong>2. Mulai Seru</strong>
           <span>Tambah variasi timing</span>
         </div>
-        <div class="pace-step" style="background:#fff8e3;border-color:#ebbd5b;">
-          <strong style="color:#9c5b0c;">3. Plot Twist!</strong>
+        <div class="pace-step" style="background:#2b2113;border-color:#8a6210;">
+          <strong style="color:#ffc94d;">3. Plot Twist!</strong>
           <span>Combo 2 trap di tengah</span>
         </div>
-        <div class="pace-step" style="background:#effbf0;border-color:#84c982;">
-          <strong style="color:#2b7333;">4. Garis Finish</strong>
+        <div class="pace-step" style="background:#12271e;border-color:#2f7d3f;">
+          <strong style="color:#5df06a;">4. Garis Finish</strong>
           <span>Klimaks ke kotak emas</span>
         </div>
       </div>
@@ -543,27 +544,27 @@
 
     <!-- SLIDE 5: AFFORDANCE & LIVE TRAP GALLERY -->
     <section class="slide">
-      <div class="tag teal">RAHASIA #4 &middot; AFFORDANCE &amp; SINYAL</div>
+      <div class="tag teal">AFFORDANCE &amp; SINYAL</div>
       <h2>Tanpa Tutorial, Pemain Langsung Paham Bahayanya</h2>
       <div class="trap-grid" id="trapGallery"></div>
       <div class="play-cta" style="margin-top:14px;">
-        <span><strong>Aturan Adil (Telegraphing):</strong> Jangan pasang jebakan tepat di spawn (kolom 0–1) — kasih pemain waktu baca pola!</span>
+        <span><strong>Aturan Adil (Telegraphing):</strong> Jangan pasang jebakan tepat di spawn (kolom 0–1). Kasih pemain waktu baca pola!</span>
       </div>
     </section>
 
     <!-- SLIDE 6: PLAYABLE MINI-TEST (ITERATIVE DESIGN) -->
     <section class="slide">
-      <div class="tag coral">RAHASIA #5 &middot; PLAYTEST ITU WAJIB!</div>
+      <div class="tag coral">PLAYTEST ITU WAJIB!</div>
       <h2>Ide di Kepala &ne; Rasanya Pas Dimainin</h2>
       <div class="split">
         <div class="card-stack">
           <div class="card teal">
             <h3>Siklus Kerja Level Designer</h3>
             <ul>
-              <li><strong>1. Bikin</strong> &rarr; pasang trap sesuai strategi tim</li>
-              <li><strong>2. Test Run</strong> &rarr; mainin sendiri sampai lolos</li>
-              <li><strong>3. Evaluasi</strong> &rarr; terlalu susah atau terlalu gampang?</li>
-              <li><strong>4. Geser 1 Petak</strong> &rarr; tes ulang sampai pas!</li>
+              <li><strong>1. Bikin</strong>: pasang trap sesuai strategi tim</li>
+              <li><strong>2. Test Run</strong>: mainin sendiri sampai lolos</li>
+              <li><strong>3. Evaluasi</strong>: terlalu susah atau terlalu gampang?</li>
+              <li><strong>4. Geser 1 Petak</strong>: tes ulang sampai pas!</li>
             </ul>
           </div>
           <div class="card good">
@@ -589,11 +590,11 @@
   </div>
 
   <div class="controls">
-    <div class="hint-key">Slide: &larr; / &rarr; &nbsp;&middot;&nbsp; Slide 6: Spasi = Lompat</div>
+    <div class="hint-key">Navigasi: &larr; / &rarr; &nbsp;&middot;&nbsp; Slide 6: Spasi = Lompat</div>
     <div class="dots" id="dots"></div>
     <div class="btn-group">
-      <button class="nav" id="prev">&larr; Sebelumnya</button>
-      <button class="nav pri" id="next">Berikutnya &rarr;</button>
+      <button class="nav" id="prev">Sebelumnya</button>
+      <button class="nav pri" id="next">Berikutnya</button>
     </div>
   </div>
 </div>
@@ -632,7 +633,7 @@
     counter.textContent = `${idx + 1} / ${slides.length}`;
     pbar.style.width = `${((idx + 1) / slides.length) * 100}%`;
     prevBtn.disabled = idx === 0;
-    nextBtn.textContent = idx === slides.length - 1 ? 'Ayo Scan QR & Main!' : 'Berikutnya →';
+    nextBtn.textContent = idx === slides.length - 1 ? 'Ayo Scan QR & Main!' : 'Berikutnya';
   }
 
   prevBtn.onclick = () => go(idx - 1);
@@ -651,7 +652,7 @@
       badge: 'SIMULASI: TERLALU GAMPANG',
       cls: 'card amber',
       title: 'Terlalu Gampang (Bosen)',
-      items: ['1 duri doang &rarr; lawan langsung lewat tanpa mikir.', 'Nggak ada rasa tegang, poin builder minim (+0 gagal).', 'Reaksi pemain: <em>"Lah, udah gitu aja?"</em>']
+      items: ['1 duri doang: lawan langsung lewat tanpa mikir.', 'Nggak ada rasa tegang, poin builder minim (+0 gagal).', 'Reaksi pemain: <em>"Lah, udah gitu aja?"</em>']
     },
     flow: {
       lv: [{ k: 'pit', c: 3, r: 6 }, { k: 'firewall', c: 6, r: 6 }, { k: 'turret', c: 10, r: 5 }],
@@ -665,7 +666,7 @@
       badge: 'SIMULASI: RAGE QUIT (CURANG)',
       cls: 'card bad',
       title: 'Mustahil / Curang (Rage Quit!)',
-      items: ['Trap numpuk tanpa ruang mendarat &rarr; mati terus!', 'Timmu <strong>kehilangan +50 Fair Level Bonus</strong>.', 'Reaksi pemain: <em>"Apaan sih, nggak bisa dilewatin!"</em>']
+      items: ['Trap numpuk tanpa ruang mendarat: mati terus!', 'Timmu <strong>kehilangan +50 Fair Level Bonus</strong>.', 'Reaksi pemain: <em>"Apaan sih, nggak bisa dilewatin!"</em>']
     }
   };
   let flowRun = makeRunner(flowLevels.flow.lv, 0);
@@ -690,7 +691,7 @@
       badge: 'SPAM DURI (6 POIN)',
       cls: 'card bad',
       title: 'Spam Duri = Gampang Ditebak',
-      items: ['Semua bahaya polanya sama persis.', 'Pemain cukup hafal 1 ritme lompat &rarr; langsung tamat!']
+      items: ['Semua bahaya polanya sama persis.', 'Pemain cukup hafal 1 ritme lompat: langsung tamat!']
     },
     smart: {
       lv: [{ k: 'firewall', c: 4, r: 6 }, { k: 'pit', c: 6, r: 6 }, { k: 'breakpoint', c: 8, r: 6 }, { k: 'turret', c: 10, r: 5 }],
@@ -776,15 +777,15 @@
     Bugs.drawLevel(ctx, run.level, run.b, run.t, ox, oy, ts, {});
     if (drawZones) {
       const zones = [
-        [0, 3, 'rgba(46,133,117,0.12)', '1. PEMANASAN'],
+        [0, 3, 'rgba(62,232,216,0.08)', '1. PEMANASAN'],
         [3, 6, 'rgba(74,55,40,0.06)', '2. MULAI SERU'],
-        [6, 9, 'rgba(229,166,50,0.14)', '3. PLOT TWIST'],
-        [9, 12, 'rgba(107,196,126,0.14)', '4. FINISH']
+        [6, 9, 'rgba(255,201,77,0.1)', '3. PLOT TWIST'],
+        [9, 12, 'rgba(93,240,106,0.1)', '4. FINISH']
       ];
       zones.forEach(([c0, c1, fill, label]) => {
         ctx.fillStyle = fill;
         ctx.fillRect(ox + c0 * ts, oy, (c1 - c0) * ts, ts * 8);
-        ctx.fillStyle = '#4a3728';
+        ctx.fillStyle = '#e8f0ff';
         ctx.font = 'bold 13px ' + Bugs.MONO;
         ctx.textAlign = 'center';
         ctx.fillText(label, ox + ((c0 + c1) / 2) * ts, oy + 24);
@@ -795,12 +796,12 @@
       if (run.pop.a > 0) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, run.pop.a);
-        ctx.fillStyle = '#fff0ee';
-        ctx.strokeStyle = '#e07680';
+        ctx.fillStyle = '#232c42';
+        ctx.strokeStyle = '#ff5d7a';
         ctx.lineWidth = 2;
         ctx.fillRect(ox + 16, oy + 46, 260, 28);
         ctx.strokeRect(ox + 16, oy + 46, 260, 28);
-        ctx.fillStyle = '#b83a47';
+        ctx.fillStyle = '#ff5d7a';
         ctx.font = 'bold 13px Consolas, monospace';
         ctx.textAlign = 'left';
         ctx.fillText(run.pop.msg.slice(0, 32), ox + 24, oy + 64);
@@ -825,8 +826,8 @@
       Bugs.setStage(0);
       trapCanvases.forEach(({ k, ctx }) => {
         ctx.clearRect(0, 0, 128, 112);
-        ctx.fillStyle = '#dff2ee'; ctx.fillRect(0, 0, 128, 92);
-        ctx.fillStyle = '#7ac576'; ctx.fillRect(0, 92, 128, 20);
+        ctx.fillStyle = '#171e30'; ctx.fillRect(0, 0, 128, 92);
+        ctx.fillStyle = '#2f9e57'; ctx.fillRect(0, 92, 128, 20);
         Bugs.figure(ctx, k, 64, 92, 62, globalT);
       });
     } else if (idx === 5) {
@@ -837,18 +838,18 @@
         const ev = Bugs.step(playLevel, playBug, playT, 1 / 60, playTap);
         playTap = false;
         if (ev) for (const e of ev) {
-          if (e.t === 'die') { playDeaths++; document.getElementById('playStatus').textContent = `Kena ${e.why.split(':')[0]}! (Mati: ${playDeaths}x) — Coba lagi!`; }
-          if (e.t === 'clear') { document.getElementById('playStatus').textContent = `LOLOS! (Mati ${playDeaths}x) — Klik layar untuk ulang.`; }
+          if (e.t === 'die') { playDeaths++; document.getElementById('playStatus').textContent = `Kena ${e.why.split(':')[0]}! (Mati: ${playDeaths}x) Coba lagi!`; }
+          if (e.t === 'clear') { document.getElementById('playStatus').textContent = `LOLOS! (Mati ${playDeaths}x) Klik layar untuk ulang.`; }
         }
       }
       ctx.clearRect(0, 0, cv.width, cv.height);
       const ts = cv.width / 12;
       Bugs.drawLevel(ctx, playLevel, playBug, playT, 0, 0, ts, {});
       if (playBug.cleared) {
-        ctx.fillStyle = 'rgba(239, 251, 240, 0.85)';
+        ctx.fillStyle = 'rgba(28, 36, 52, 0.9)';
         ctx.fillRect(140, 145, 320, 90);
-        ctx.strokeStyle = '#6bc47e'; ctx.lineWidth = 4; ctx.strokeRect(140, 145, 320, 90);
-        ctx.fillStyle = '#2b7333'; ctx.font = 'bold 30px ' + Bugs.MONO; ctx.textAlign = 'center';
+        ctx.strokeStyle = '#5df06a'; ctx.lineWidth = 4; ctx.strokeRect(140, 145, 320, 90);
+        ctx.fillStyle = '#5df06a'; ctx.font = 'bold 30px ' + Bugs.MONO; ctx.textAlign = 'center';
         ctx.fillText('TEST RUN LOLOS!', 300, 185);
         ctx.font = 'bold 15px ' + Bugs.MONO;
         ctx.fillText('Klik layar buat main lagi', 300, 215);

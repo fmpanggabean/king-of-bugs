@@ -21,7 +21,8 @@ Quick-question answers: none (all provisional).
 **Intent:** needs N players (10 to 40) *(you said)*
 
 ## Look and references
-- Look: 2D side view, one screen per level on a 12x8 tile grid. A dark "code editor" backdrop with neon syntax-colour accents (cyan, amber, magenta). The bug is a chunky beetle with a glow, the Release Build is a gold package box, and each trap has its own drawn shape. Signature detail: a small "stack trace" line pops up on every death. Every figure drawn, no emoji, no plain circles. *(guessed)*
+- Look: 2D side view, one screen per level on a 12x8 tile grid. An 8-bit pixel-art "code editor" world: dark navy backdrop (#0b0e16–#171e30) with neon syntax-colour accents (teal #3ee8d8, amber #ffc94d, magenta #b06bff, green #5df06a). The bug is a chunky pixel beetle with a hard dark outline, the Release Build is a gold pixel package box, and each trap is its own blocky pixel sprite. Signature detail: a small "stack trace" line pops up on every death. Everything is drawn as hard-edged rectangles with integer-scaled pixels (image-rendering: pixelated, no anti-aliasing, no gradients, no rounded corners) — chunky 8-bit console look, all four screens (host, phone, intro deck, debrief deck) share the same dark palette and monospace pixel type. Every figure drawn, no emoji, no plain circles.
+- Prompt provenance: restyled from the @aisongman entry (aisongman-461057, "Create a 1-on-1 card game like Hearthstone. Just make it. As best you can. In pixel art style.") of yihui-dev/awesome-opus5-5-videos, with zacxbt's pixel rendering technique (integer scaling, image-rendering: pixelated, no anti-aliasing) from the same collection. *(user-selected)*
 - References: King of Thieves (build a level, others raid it, the loop); Mario Maker (build, then prove it clearable). *(inferred (strong))*
 - View: 2D · Camera: static, the full grid fits the screen
 
